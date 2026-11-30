@@ -1,0 +1,142 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using Verse;
+
+namespace BigMapPathing;
+
+public static class Stats
+{
+    private const double FlushSeconds = 5.0;
+
+    // Window counters (reset on each flush).
+    private static long searches, searchTicks, maxSearchTicks, failed, pathCells, expanded, fastSearches;
+    private static long requests, gridJobs, mainTicks, gatherTicks;
+
+    public static long LifetimeSearches, LifetimeFast;
+
+    private static long lastFlushTimestamp;
+    private static int lastGameTick = -1;
+    private static bool headerWritten;
+    private static bool warnedNoSearches;
+
+    private static string? filePath;
+    public static string FilePath
+    {
+        get
+        {
+            if (filePath == null)
+            {
+                try { filePath = Path.Combine(GenFilePaths.SaveDataFolderPath, "BigMapPathing", "stats.csv"); }
+                catch { filePath = "(unavailable)"; }
+            }
+            return filePath;
+        }
+    }
+
+    public static void AddSearch(long ticks, int pathLength, bool fast)
+    {
+        Interlocked.Increment(ref searches);
+        Interlocked.Increment(ref LifetimeSearches);
+        if (fast) { Interlocked.Increment(ref fastSearches); Interlocked.Increment(ref LifetimeFast); }
+        Interlocked.Add(ref searchTicks, ticks);
+        if (pathLength == 0) Interlocked.Increment(ref failed);
+        else Interlocked.Add(ref pathCells, pathLength);
+        long cur;
+        while (ticks > (cur = Interlocked.Read(ref maxSearchTicks)) &&
+               Interlocked.CompareExchange(ref maxSearchTicks, ticks, cur) != cur) { }
+    }
+
+    public static void AddExpanded(int n) => Interlocked.Add(ref expanded, n);
+    public static void AddRequests(int n) => Interlocked.Add(ref requests, n);
+    public static void AddGridJob() => Interlocked.Increment(ref gridJobs);
+    public static void AddMainThread(long t) => Interlocked.Add(ref mainTicks, t);
+    public static void AddGather(long t) => Interlocked.Add(ref gatherTicks, t);
+
+    private static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+
+    public static void MaybeFlush()
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (lastFlushTimestamp == 0)
+        {
+            lastFlushTimestamp = now;
+            lastGameTick = Find.TickManager.TicksGame;
+            return;
+        }
+        double seconds = (now - lastFlushTimestamp) / (double)Stopwatch.Frequency;
+        if (seconds < FlushSeconds)
+        {
+            return;
+        }
+
+        int gameTick = Find.TickManager.TicksGame;
+        double tps = (gameTick - lastGameTick) / seconds;
+        lastFlushTimestamp = now;
+        lastGameTick = gameTick;
+
+        long s = Interlocked.Exchange(ref searches, 0);
+        long st = Interlocked.Exchange(ref searchTicks, 0);
+        long mx = Interlocked.Exchange(ref maxSearchTicks, 0);
+        long f = Interlocked.Exchange(ref failed, 0);
+        long pc = Interlocked.Exchange(ref pathCells, 0);
+        long ex = Interlocked.Exchange(ref expanded, 0);
+        long fs = Interlocked.Exchange(ref fastSearches, 0);
+        long rq = Interlocked.Exchange(ref requests, 0);
+        long gj = Interlocked.Exchange(ref gridJobs, 0);
+        long mt = Interlocked.Exchange(ref mainTicks, 0);
+        long gt = Interlocked.Exchange(ref gatherTicks, 0);
+
+        if (rq > 0 && s == 0 && !warnedNoSearches)
+        {
+            warnedNoSearches = true;
+            Log.Warning("[BigMapPathing] Path requests were scheduled but no searches went through the patched PathFinderJob.Execute. The patch may not be taking effect on this build.");
+        }
+
+        PlantProfiler.Flush(gameTick);
+
+        if (!BigMapPathingMod.Settings.writeStats)
+        {
+            return;
+        }
+
+        try
+        {
+            var inv = CultureInfo.InvariantCulture;
+            Map? map = Find.CurrentMap;
+            string mapSize = map != null ? $"{map.Size.x}x{map.Size.z}" : "-";
+            string mode = BigMapPathingMod.Settings.fastReset ? (fs == s ? "fast" : "mixed") : "vanilla";
+            long found = s - f;
+            string line = string.Format(inv,
+                "{0:yyyy-MM-dd HH:mm:ss},{1},{2},{3},{4:F1},{5},{6},{7},{8:F3},{9:F2},{10},{11:F1},{12},{13:F1},{14:F2},{15:F1},{16}\n",
+                DateTime.Now, mode, mapSize, Find.Maps.Count, tps, gameTick,
+                rq, s,
+                s > 0 ? Ms(st) / s : 0,            // avg ms per search
+                Ms(mx),                              // max ms single search
+                f,                                   // failed searches
+                found > 0 ? pc / (double)found : 0, // avg path length
+                fs > 0 ? ex / fs : 0,                // avg nodes expanded (fast mode only)
+                Ms(st) / seconds,                    // worker ms per real second (all threads)
+                Ms(mt) / seconds,                    // main-thread ms per second in PathFinderTick (includes waiting)
+                Ms(gt) / seconds,                    // ms per second in GatherData
+                gj);                                 // full-map cost-grid jobs scheduled
+
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            if (!headerWritten)
+            {
+                headerWritten = true;
+                bool exists = File.Exists(FilePath);
+                string header = (exists ? "" : "time,mode,map,maps,tps,gameTick,requests,searches,avgSearchMs,maxSearchMs,failed,avgPathLen,avgExpanded,searchMsPerSec,mainThreadMsPerSec,gatherMsPerSec,gridJobs\n")
+                    + $"# session start {DateTime.Now:yyyy-MM-dd HH:mm:ss}\n";
+                File.AppendAllText(FilePath, header);
+            }
+            File.AppendAllText(FilePath, line);
+        }
+        catch (Exception e)
+        {
+            Log.ErrorOnce($"[BigMapPathing] Could not write stats: {e.Message}", 77140213);
+        }
+    }
+}

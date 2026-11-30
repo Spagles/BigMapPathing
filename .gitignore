@@ -1,0 +1,7 @@
+# build outputs (only the release DLL is tracked)
+*.pdb
+obj/
+bin/
+Tests/**/*.dll
+Tests/**/*.runtimeconfig.json
+__pycache__/

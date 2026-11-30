@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Big Map Pathing (Experimental)</name>
+  <author>gabri, Claude</author>
+  <packageId>gabri.bigmappathing</packageId>
+  <modVersion>0.2.0</modVersion>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+      <downloadUrl>https://github.com/pardeike/HarmonyRimWorld/releases/latest</downloadUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+  </loadAfter>
+  <description>Experimental pathfinding performance mod for very large maps (RimWorld 1.7 / Waylith).
+
+v0.1:
+- Fast search reset: vanilla wipes a map-sized node array before every single path search. This version skips the wipe and lazily resets only the cells a search actually touches. Paths are identical to vanilla.
+- Stats logger: writes pathfinding timings and TPS every 5 seconds to [RimWorld save folder]/BigMapPathing/stats.csv.
+
+v0.2:
+- Plant profiler: times each step inside the plant long tick and writes the breakdown to [RimWorld save folder]/BigMapPathing/plants.csv.
+
+All can be toggled in Mod Settings, live, without restarting.</description>
+</ModMetaData>
