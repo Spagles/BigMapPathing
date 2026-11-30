@@ -9,12 +9,14 @@ public class BigMapPathingSettings : ModSettings
     public bool fastReset = true;
     public bool writeStats = true;
     public bool profilePlants = true;
+    public bool fastListRemove = true;
 
     public override void ExposeData()
     {
         Scribe_Values.Look(ref fastReset, "fastReset", true);
         Scribe_Values.Look(ref writeStats, "writeStats", true);
         Scribe_Values.Look(ref profilePlants, "profilePlants", true);
+        Scribe_Values.Look(ref fastListRemove, "fastListRemove", true);
     }
 }
 
@@ -42,12 +44,16 @@ public class BigMapPathingMod : Mod
             "Vanilla clears a node array the size of the whole map before every path search. " +
             "With this on, only the cells a search actually touches are reset. Paths are identical to vanilla. " +
             "Turn off to compare against vanilla.");
+        l.CheckboxLabeled("Fast thing removal (instant removal from the map's big thing lists)", ref Settings.fastListRemove,
+            "Vanilla searches lists of every thing / every plant on the map one by one whenever something is removed. " +
+            "With this on, positions are indexed so removal is instant. Same result and order as vanilla. Turn off to compare.");
         l.CheckboxLabeled("Write stats to BigMapPathing/stats.csv every 5 seconds", ref Settings.writeStats);
         l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/plants.csv, small overhead)", ref Settings.profilePlants);
         l.Gap();
         l.Label("Patch status: " + Patches.Status);
         l.Label("Plant profiler: " + PlantProfiler.Status);
         l.Label("Stats file: " + Stats.FilePath);
+        l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
         l.Label($"Searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
         l.End();
     }

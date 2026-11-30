@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.2.0</modVersion>
+  <modVersion>0.3.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -26,6 +26,9 @@ v0.1:
 
 v0.2:
 - Plant profiler: times each step inside the plant long tick and writes the breakdown to [RimWorld save folder]/BigMapPathing/plants.csv.
+
+v0.3:
+- Fast thing removal: vanilla searches the map's lists of every thing / every plant one by one whenever something is removed (e.g. a plant dies). On huge maps that is ~1 ms per removal. Removal is now instant, with the same result and order as vanilla.
 
 All can be toggled in Mod Settings, live, without restarting.</description>
 </ModMetaData>

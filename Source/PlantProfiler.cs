@@ -107,6 +107,9 @@ public static class PlantProfiler
         Add("  DyingBecauseExposedToVacuum", 2, () => Getter(typeof(Plant), nameof(Plant.DyingBecauseExposedToVacuum)));
         Add("  DyingBecauseOfTerrainTags", 2, () => Getter(typeof(Plant), nameof(Plant.DyingBecauseOfTerrainTags)));
         Add("Thing.TakeDamage (rot)", 1, () => AccessTools.Method(typeof(Thing), nameof(Thing.TakeDamage)));
+        Add("  Thing.Destroy", 2, () => AccessTools.Method(typeof(Thing), nameof(Thing.Destroy)));
+        Add("    Thing.DeSpawn", 3, () => AccessTools.Method(typeof(Thing), nameof(Thing.DeSpawn)));
+        Add("      ListerThings.Remove (all listers)", 4, () => AccessTools.Method(typeof(ListerThings), nameof(ListerThings.Remove)));
         foreach (var m in typeof(MoteMaker).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == nameof(MoteMaker.MakeStaticMote)))
         {
             var mm = m;
