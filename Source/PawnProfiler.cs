@@ -1,0 +1,100 @@
+using HarmonyLib;
+using RimWorld;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// Pawn tick profile (scope "pawns" → profile_pawns.csv). Root totals are split by
+/// who the pawn is (colonist, wild animal, ...); inner steps are summed over all pawns.
+/// Steps follow Pawn.Tick / TickInterval / TickRare in the 1.7 source.
+/// </summary>
+public static class PawnProfiler
+{
+    public static Profiler.Scope Scope = null!;
+    public static string Status => Scope?.Status ?? "not applied";
+
+    public static string Category(object? o)
+    {
+        if (o is not Pawn p) return "?";
+        var race = p.RaceProps;
+        bool player = p.Faction != null && p.Faction.IsPlayer;
+        if (race.Humanlike) return player ? "colonist" : (p.Faction == null ? "factionless humanlike" : "other humanlike");
+        if (race.Animal) return player ? "colony animal" : (p.Faction == null ? "wild animal" : "other-faction animal");
+        if (race.IsMechanoid) return player ? "colony mech" : "other mech";
+        return player ? "colony other" : "other";
+    }
+
+    public static void Apply(Harmony h)
+    {
+        var s = Scope = Profiler.NewScope("pawns", "profile_pawns.csv", () => BigMapPathingMod.Settings.profilePawns);
+        void All(int d, string type, string method, string? label = null) => Profiler.AddAll(h, s, d, type, method, label);
+
+        // Roots, split by pawn category.
+        Profiler.AddRoot(h, s, "Pawn.Tick", AccessTools.Method(typeof(Pawn), "Tick"), Category);
+        Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category);
+        Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category);
+
+        // ---- Pawn.Tick (every tick) ----
+        All(1, "ThingWithComps", "Tick", "ThingWithComps.Tick (comps)");
+        All(1, "Pawn_PathFollower", "PatherTick");
+        All(2, "Pawn_PathFollower", "TryEnterNextPathCell");
+        All(2, "Pawn_PathFollower", "SetupMoveIntoNextCell");
+        All(2, "Pawn_PathFollower", "NeedNewPath");
+        All(2, "Pawn_PathFollower", "TrySetNewPath");
+        All(2, "Pawn_PathFollower", "GenerateNewPathRequest");
+        All(1, "VerbTracker", "VerbsTick");
+        All(1, "Pawn_RopeTracker", "RopingTick");
+        All(1, "Pawn_FlightTracker", "FlightTick");
+        All(1, "Pawn_NativeVerbs", "NativeVerbsTick");
+        All(1, "Pawn_StanceTracker", "StanceTrackerTick");
+        All(1, "Pawn_JobTracker", "JobTrackerTick");
+        All(2, "JobDriver", "DriverTick");
+        All(2, "Pawn_JobTracker", "TryFindAndStartJob");
+        All(3, "Pawn_JobTracker", "DetermineNextJob");
+        All(2, "Pawn_JobTracker", "CheckForJobOverride");
+        All(1, "Pawn_HealthTracker", "HealthTick");
+        All(1, "Pawn_EquipmentTracker", "EquipmentTrackerTick");
+        All(1, "Pawn_AbilityTracker", "AbilitiesTick");
+        All(1, "Pawn_InventoryTracker", "InventoryTrackerTick");
+        All(1, "Pawn_GeneTracker", "GeneTrackerTick");
+        All(1, "Pawn_MutantTracker", "MutantTrackerTick");
+        All(1, "BloodRainUtility", "BloodRainTick");
+        All(1, "Sustainer", "Maintain", "Sustainer.Maintain (sounds)");
+        All(1, "PawnRenderer", "EffectersTick");
+
+        // ---- Pawn.TickInterval (every few ticks, animals every 15) ----
+        All(1, "ThingWithComps", "TickInterval", "ThingWithComps.TickInterval (comps)");
+        All(1, "Pawn_JobTracker", "JobTrackerTickInterval");
+        All(1, "Pawn_HealthTracker", "HealthTickInterval");
+        All(1, "Pawn_MindState", "MindStateTickInterval");
+        All(1, "Pawn_CarryTracker", "CarryHandsTickInterval");
+        All(1, "Pawn_NeedsTracker", "NeedsTrackerTickInterval");
+        All(1, "Pawn_ApparelTracker", "ApparelTrackerTickInterval");
+        All(1, "Pawn_InteractionsTracker", "InteractionsTrackerTickInterval");
+        All(1, "Pawn_CallTracker", "CallTrackerTickInterval");
+        All(1, "Pawn_SkillTracker", "SkillsTickInterval");
+        All(1, "Pawn_DraftController", "DraftControllerTickInterval");
+        All(1, "Pawn_RelationsTracker", "RelationsTrackerTickInterval");
+        All(1, "Pawn_PsychicEntropyTracker", "PsychicEntropyTrackerTickInterval");
+        All(1, "Pawn_GuestTracker", "GuestTrackerTickInterval");
+        All(1, "Pawn_IdeoTracker", "IdeoTrackerTickInterval");
+        All(1, "Pawn_GeneTracker", "GeneTrackerTickInterval");
+        All(1, "Pawn_RoyaltyTracker", "RoyaltyTrackerTickInterval");
+        All(1, "Pawn_StyleTracker", "StyleTrackerTickInterval");
+        All(1, "Pawn_StyleObserverTracker", "StyleObserverTickInterval");
+        All(1, "Pawn_SurroundingsTracker", "SurroundingsTrackerTickInterval");
+        All(1, "Pawn_LearningTracker", "LearningTickInterval");
+        All(1, "PollutionUtility", "PawnPollutionTickInterval");
+        All(1, "Pawn_AgeTracker", "AgeTickInterval");
+        All(1, "Pawn_RecordsTracker", "RecordsTickInterval");
+        All(1, "Pawn_StoryTracker", "StoryTrackerTickInterval");
+
+        // ---- Pawn.TickRare (every 250 ticks) ----
+        All(1, "Pawn_ApparelTracker", "ApparelTrackerTickRare");
+        All(1, "Pawn_TrainingTracker", "TrainingTrackerTickRare");
+        All(1, "GenTemperature", "PushHeat");
+
+        Profiler.Finish(s);
+    }
+}

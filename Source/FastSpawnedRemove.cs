@@ -35,7 +35,7 @@ public static class FastSpawnedRemove
     }
 
     public static long FastRemovals;
-    public static PlantProfiler.ManualSlot? SlotSearch, SlotRemoveAt, SlotNotify;
+    public static Profiler.Slot? SlotSearch, SlotRemoveAt, SlotNotify;
 
     public static int LastIndexOfRef(List<Thing> list, Thing item)
     {
@@ -76,9 +76,9 @@ public static class FastSpawnedRemove
         if (prof)
         {
             long t3 = Stopwatch.GetTimestamp();
-            PlantProfiler.Record(SlotSearch!, t1 - t0);
-            PlantProfiler.Record(SlotRemoveAt!, t2 - t1);
-            PlantProfiler.Record(SlotNotify!, t3 - t2);
+            Profiler.Record(SlotSearch!, t1 - t0);
+            Profiler.Record(SlotRemoveAt!, t2 - t1);
+            Profiler.Record(SlotNotify!, t3 - t2);
         }
         FastRemovals++;
         __result = true;

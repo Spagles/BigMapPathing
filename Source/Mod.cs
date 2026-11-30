@@ -9,6 +9,7 @@ public class BigMapPathingSettings : ModSettings
     public bool fastReset = true;
     public bool writeStats = true;
     public bool profilePlants = true;
+    public bool profilePawns = true;
     public bool fastListRemove = true;
     public bool fastSpawnedRemove = true;
     public bool fastSpawnedSearch = true;
@@ -18,6 +19,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastReset, "fastReset", true);
         Scribe_Values.Look(ref writeStats, "writeStats", true);
         Scribe_Values.Look(ref profilePlants, "profilePlants", true);
+        Scribe_Values.Look(ref profilePawns, "profilePawns", true);
         Scribe_Values.Look(ref fastListRemove, "fastListRemove", true);
         Scribe_Values.Look(ref fastSpawnedRemove, "fastSpawnedRemove", true);
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
@@ -35,7 +37,9 @@ public class BigMapPathingMod : Mod
         try { Patches.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pathfinding patches failed: {e}"); }
         try { PlantProfiler.Apply(harmony); }
-        catch (System.Exception e) { PlantProfiler.Status = "FAILED"; Log.Error($"[BigMapPathing] Plant profiler failed (pathfinding fix still active): {e}"); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Plant profiler failed (fixes still active): {e}"); }
+        try { PawnProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
     }
 
     public override string SettingsCategory() => "Big Map Pathing";
@@ -55,10 +59,12 @@ public class BigMapPathingMod : Mod
             "Vanilla finds the thing with a slow generic equality search over every spawned thing on the map. " +
             "With this on, it uses a direct reference scan. Same result, same list order. Turn off to compare.");
         l.CheckboxLabeled("Write stats to BigMapPathing/stats.csv every 5 seconds", ref Settings.writeStats);
-        l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/plants.csv, small overhead)", ref Settings.profilePlants);
+        l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/profile_plants.csv, small overhead)", ref Settings.profilePlants);
+        l.CheckboxLabeled("Profile pawn ticks (writes BigMapPathing/profile_pawns.csv, some overhead)", ref Settings.profilePawns);
         l.Gap();
         l.Label("Patch status: " + Patches.Status);
         l.Label("Plant profiler: " + PlantProfiler.Status);
+        l.Label("Pawn profiler: " + PawnProfiler.Status);
         l.Label("Stats file: " + Stats.FilePath);
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}");
         l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");

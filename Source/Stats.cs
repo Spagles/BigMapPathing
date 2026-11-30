@@ -95,7 +95,7 @@ public static class Stats
             Log.Warning("[BigMapPathing] Path requests were scheduled but no searches went through the patched PathFinderJob.Execute. The patch may not be taking effect on this build.");
         }
 
-        PlantProfiler.Flush(gameTick);
+        Profiler.FlushAll(gameTick);
 
         if (!BigMapPathingMod.Settings.writeStats)
         {

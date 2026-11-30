@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.4.0</modVersion>
+  <modVersion>0.5.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -32,6 +32,9 @@ v0.3:
 
 v0.4:
 - Fast spawned-things search: removing a thing from the map's list of every spawned thing used a slow generic equality search (~5 ms per plant death on a 1000x1000 map). Now a direct reference scan. Same result, same list order.
+
+v0.5:
+- Pawn profiler: times every part of the pawn update and splits totals by colonists, wild animals and other pawns. Writes [RimWorld save folder]/BigMapPathing/profile_pawns.csv.
 
 All can be toggled in Mod Settings, live, without restarting.</description>
 </ModMetaData>
