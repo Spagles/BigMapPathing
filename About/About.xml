@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.3.1</modVersion>
+  <modVersion>0.4.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -29,6 +29,9 @@ v0.2:
 
 v0.3:
 - Fast thing removal: vanilla searches the map's lists of every thing / every plant one by one whenever something is removed (e.g. a plant dies). On huge maps that is ~1 ms per removal. Removal is now instant, with the same result and order as vanilla.
+
+v0.4:
+- Fast spawned-things search: removing a thing from the map's list of every spawned thing used a slow generic equality search (~5 ms per plant death on a 1000x1000 map). Now a direct reference scan. Same result, same list order.
 
 All can be toggled in Mod Settings, live, without restarting.</description>
 </ModMetaData>

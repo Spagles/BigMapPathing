@@ -35,6 +35,25 @@ public static class PlantProfiler
     [ThreadStatic] private static long plantStart;
 
     public static string Status = "not applied";
+
+    public static bool Active => inPlant > 0;
+
+    /// <summary>Manual timer slot for code we time ourselves (not via a Harmony patch).</summary>
+    public sealed class ManualSlot { internal object slot = null!; }
+
+    public static ManualSlot RegisterManual(string name, int depth)
+    {
+        var slot = new Slot { Name = new string(' ', 2 * (depth - 1)) + name, Depth = depth };
+        slots.Add(slot);
+        return new ManualSlot { slot = slot };
+    }
+
+    public static void Record(ManualSlot m, long ticks)
+    {
+        var s = (Slot)m.slot;
+        Interlocked.Add(ref s.Ticks, ticks);
+        Interlocked.Increment(ref s.Calls);
+    }
     private static int lastGameTick = -1;
     private static bool headerWritten;
 
@@ -133,6 +152,9 @@ public static class PlantProfiler
         AddAll(6, typeof(OverlayDrawer), nameof(OverlayDrawer.DisposeHandle));
         AddAll(6, typeof(RegionListersUpdater), nameof(RegionListersUpdater.DeregisterInRegions));
         AddAll(6, typeof(ThingOwner<Thing>), "Remove", "ThingOwner.Remove (map.spawnedThings)");
+        FastSpawnedRemove.SlotSearch = RegisterManual("search (LastIndexOf)", 7);
+        FastSpawnedRemove.SlotRemoveAt = RegisterManual("RemoveAt (shift)", 7);
+        FastSpawnedRemove.SlotNotify = RegisterManual("NotifyRemoved (+OnContentsChanged subscribers)", 7);
         AddAll(6, typeof(ListerThings), nameof(ListerThings.Remove), "ListerThings.Remove (all listers)");
         AddAll(6, typeof(ThingGrid), nameof(ThingGrid.Deregister));
         AddAll(6, typeof(CoverGrid), nameof(CoverGrid.DeRegister));
