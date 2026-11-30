@@ -54,7 +54,7 @@ public static class Patches
             prefix: new HarmonyMethod(typeof(FastListRemove), nameof(FastListRemove.Prefix))));
 
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.3.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.3.1 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

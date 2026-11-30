@@ -107,9 +107,49 @@ public static class PlantProfiler
         Add("  DyingBecauseExposedToVacuum", 2, () => Getter(typeof(Plant), nameof(Plant.DyingBecauseExposedToVacuum)));
         Add("  DyingBecauseOfTerrainTags", 2, () => Getter(typeof(Plant), nameof(Plant.DyingBecauseOfTerrainTags)));
         Add("Thing.TakeDamage (rot)", 1, () => AccessTools.Method(typeof(Thing), nameof(Thing.TakeDamage)));
-        Add("  Thing.Destroy", 2, () => AccessTools.Method(typeof(Thing), nameof(Thing.Destroy)));
-        Add("    Thing.DeSpawn", 3, () => AccessTools.Method(typeof(Thing), nameof(Thing.DeSpawn)));
-        Add("      ListerThings.Remove (all listers)", 4, () => AccessTools.Method(typeof(ListerThings), nameof(ListerThings.Remove)));
+        // Every overload with this name declared on the type gets its own timer.
+        void AddAll(int depth, Type type, string method, string? label = null)
+        {
+            var found = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(x => x.Name == method && !x.IsAbstract && !x.IsGenericMethodDefinition).ToList();
+            if (found.Count == 0) { missing.Add(type.Name + "." + method); return; }
+            foreach (var mi in found)
+            {
+                var m = mi;
+                string sig = found.Count > 1 ? "(" + string.Join(",", m.GetParameters().Select(p => p.ParameterType.Name)) + ")" : "";
+                Add(new string(' ', 2 * (depth - 1)) + (label ?? (type.Name + "." + method)) + sig, depth, () => m);
+            }
+        }
+
+        // ---- What a plant death costs: Destroy -> DeSpawn chain (from 1.7 source) ----
+        AddAll(2, typeof(Thing), nameof(Thing.Destroy));
+        AddAll(3, typeof(GenLeaving), nameof(GenLeaving.DoLeavingsFor));
+        AddAll(3, typeof(Thing), "RemoveAllReservationsAndDesignationsOnThis");
+        AddAll(3, typeof(QuestUtility), nameof(QuestUtility.SendQuestTargetSignals));
+        AddAll(3, typeof(Plant), nameof(Plant.DeSpawn), "Plant.DeSpawn");
+        AddAll(4, typeof(GridsUtility), nameof(GridsUtility.GetFirstBlight));
+        AddAll(4, typeof(ThingWithComps), nameof(ThingWithComps.DeSpawn), "ThingWithComps.DeSpawn (incl. comps PostDeSpawn)");
+        AddAll(5, typeof(Thing), nameof(Thing.DeSpawn), "Thing.DeSpawn");
+        AddAll(6, typeof(OverlayDrawer), nameof(OverlayDrawer.DisposeHandle));
+        AddAll(6, typeof(RegionListersUpdater), nameof(RegionListersUpdater.DeregisterInRegions));
+        AddAll(6, typeof(ThingOwner<Thing>), "Remove", "ThingOwner.Remove (map.spawnedThings)");
+        AddAll(6, typeof(ListerThings), nameof(ListerThings.Remove), "ListerThings.Remove (all listers)");
+        AddAll(6, typeof(ThingGrid), nameof(ThingGrid.Deregister));
+        AddAll(6, typeof(CoverGrid), nameof(CoverGrid.DeRegister));
+        AddAll(6, typeof(TooltipGiverList), nameof(TooltipGiverList.Notify_ThingDespawned));
+        AddAll(6, typeof(Thing), nameof(Thing.DirtyMapMesh));
+        AddAll(6, typeof(MapDrawer), nameof(MapDrawer.MapMeshDirty));
+        AddAll(6, typeof(DynamicDrawManager), nameof(DynamicDrawManager.DeRegisterDrawable));
+        AddAll(6, typeof(Room), nameof(Room.Notify_ContainedThingSpawnedOrDespawned));
+        AddAll(6, typeof(RegionDirtyer), "Notify_ThingAffectingRegionsDespawned");
+        AddAll(6, typeof(Verse.AI.Pathing), nameof(Verse.AI.Pathing.RecalculatePerceivedPathCostUnderThing));
+        AddAll(6, typeof(Reachability), nameof(Reachability.ClearCache));
+        AddAll(6, typeof(TickManager), nameof(TickManager.DeRegisterAllTickabilityFor));
+        AddAll(6, typeof(Verse.AI.AttackTargetsCache), "Notify_ThingDespawned");
+        AddAll(6, typeof(PhysicalInteractionReservationManager), nameof(PhysicalInteractionReservationManager.ReleaseAllForTarget));
+        AddAll(6, typeof(StealAIDebugDrawer), nameof(StealAIDebugDrawer.Notify_ThingChanged));
+        AddAll(6, typeof(MapEvents), nameof(MapEvents.Notify_ThingDespawned), "MapEvents.Notify_ThingDespawned (event subscribers)");
+        AddAll(7, typeof(PathFinderMapData), "Notify_ThingSpawnedDespawned");
         foreach (var m in typeof(MoteMaker).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == nameof(MoteMaker.MakeStaticMote)))
         {
             var mm = m;
