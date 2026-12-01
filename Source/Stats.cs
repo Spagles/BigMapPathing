@@ -96,6 +96,7 @@ public static class Stats
         }
 
         Profiler.FlushAll(gameTick);
+        WildlifeLod.Cleanup();
 
         if (!BigMapPathingMod.Settings.writeStats)
         {

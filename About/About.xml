@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.5.0</modVersion>
+  <modVersion>0.6.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -35,6 +35,10 @@ v0.4:
 
 v0.5:
 - Pawn profiler: times every part of the pawn update and splits totals by colonists, wild animals and other pawns. Writes [RimWorld save folder]/BigMapPathing/profile_pawns.csv.
+
+v0.6:
+- Wildlife LOD: healthy, idle, off-screen wild animals run their per-tick update every N ticks (default 4) instead of every tick, with their wait timers corrected. They return to full updates the moment anything changes.
+- Profiling is now cheap by default (totals only). Detailed timers are an opt-in setting (restart required).
 
 All can be toggled in Mod Settings, live, without restarting.</description>
 </ModMetaData>

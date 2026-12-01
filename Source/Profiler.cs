@@ -170,9 +170,10 @@ public static class Profiler
 
     // ---------- Harmony handlers ----------
 
-    public static void Root_Prefix(MethodBase __originalMethod, object? __instance, out long __state)
+    public static void Root_Prefix(MethodBase __originalMethod, object? __instance, bool __runOriginal, out long __state)
     {
         __state = 0;
+        if (!__runOriginal) return; // skipped by an earlier prefix (e.g. wildlife LOD): not a real tick
         if (!roots.TryGetValue(__originalMethod, out var r)) return;
         if (activeScope == 0)
         {

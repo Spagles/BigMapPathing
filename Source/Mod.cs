@@ -13,6 +13,9 @@ public class BigMapPathingSettings : ModSettings
     public bool fastListRemove = true;
     public bool fastSpawnedRemove = true;
     public bool fastSpawnedSearch = true;
+    public bool wildlifeLod = true;
+    public int lodInterval = 4;
+    public bool profileDetail = false;
 
     public override void ExposeData()
     {
@@ -23,6 +26,9 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastListRemove, "fastListRemove", true);
         Scribe_Values.Look(ref fastSpawnedRemove, "fastSpawnedRemove", true);
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
+        Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
+        Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
+        Scribe_Values.Look(ref profileDetail, "profileDetail", false);
     }
 }
 
@@ -58,6 +64,13 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Fast spawned-things search (faster removal from the map's list of every spawned thing)", ref Settings.fastSpawnedSearch,
             "Vanilla finds the thing with a slow generic equality search over every spawned thing on the map. " +
             "With this on, it uses a direct reference scan. Same result, same list order. Turn off to compare.");
+        l.CheckboxLabeled("Wildlife LOD (idle off-screen wild animals update less often)", ref Settings.wildlifeLod,
+            "Healthy, idle, off-screen wild animals that are just waiting run their per-tick update once every N ticks instead of every tick. " +
+            "Their wait timers are corrected so they behave almost exactly like vanilla. Anything that happens to them makes them update normally again immediately. " +
+            "Needs, fleeing and other slower checks are not affected.");
+        l.Label($"  Wildlife LOD interval: every {Settings.lodInterval} ticks");
+        Settings.lodInterval = (int)System.Math.Round(l.Slider(Settings.lodInterval, 2f, 10f));
+        l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref Settings.profileDetail);
         l.CheckboxLabeled("Write stats to BigMapPathing/stats.csv every 5 seconds", ref Settings.writeStats);
         l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/profile_plants.csv, small overhead)", ref Settings.profilePlants);
         l.CheckboxLabeled("Profile pawn ticks (writes BigMapPathing/profile_pawns.csv, some overhead)", ref Settings.profilePawns);
@@ -66,6 +79,7 @@ public class BigMapPathingMod : Mod
         l.Label("Plant profiler: " + PlantProfiler.Status);
         l.Label("Pawn profiler: " + PawnProfiler.Status);
         l.Label("Stats file: " + Stats.FilePath);
+        l.Label($"Wildlife LOD: {WildlifeLod.SkippedTicks:N0} pawn ticks skipped, {WildlifeLod.RealTicks:N0} run");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}");
         l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
         l.Label($"Searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");

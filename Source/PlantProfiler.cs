@@ -22,6 +22,12 @@ public static class PlantProfiler
 
         Profiler.AddRoot(h, s, "Plant.TickLong (total)", AccessTools.Method(typeof(Plant), nameof(Plant.TickLong)));
 
+        if (!BigMapPathingMod.Settings.profileDetail)
+        {
+            Profiler.Finish(s);
+            return;
+        }
+
         A(1, "CheckMakeLeafless", AccessTools.Method(typeof(Plant), "CheckMakeLeafless"));
         A(1, "ThingWithComps.TickLong (comps)", AccessTools.Method(typeof(ThingWithComps), nameof(ThingWithComps.TickLong)));
         Profiler.AddAll(h, s, 1, typeof(PlantUtility), nameof(PlantUtility.GrowthSeasonNow));

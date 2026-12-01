@@ -61,8 +61,15 @@ public static class Patches
                 prefix: new HarmonyMethod(typeof(FastSpawnedRemove), nameof(FastSpawnedRemove.Prefix)) { priority = Priority.Low });
         });
 
+        Try("Pawn.Tick (wildlife LOD)", () =>
+        {
+            WildlifeLod.Init();
+            harmony.Patch(AccessTools.Method(typeof(Pawn), "Tick"),
+                prefix: new HarmonyMethod(typeof(WildlifeLod), nameof(WildlifeLod.Prefix)) { priority = 1000 });
+        });
+
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.5.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.6.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

@@ -35,6 +35,14 @@ public static class PawnProfiler
         Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category);
         Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category);
 
+        WildlifeLod.SlotSkipped = Profiler.Manual(s, 1, "Wildlife LOD: skipped Pawn.Tick calls");
+
+        if (!BigMapPathingMod.Settings.profileDetail)
+        {
+            Profiler.Finish(s);
+            return; // roots only: cheap enough to leave on
+        }
+
         // ---- Pawn.Tick (every tick) ----
         All(1, "ThingWithComps", "Tick", "ThingWithComps.Tick (comps)");
         All(1, "Pawn_PathFollower", "PatherTick");
