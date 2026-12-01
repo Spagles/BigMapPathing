@@ -1,0 +1,26 @@
+# Big Map Pathing (Experimental)
+
+RimWorld 1.7 mod (`gabri.bigmappathing`) that raises TPS on huge maps (built and tested on 1000×1000 with ~96 mods). Requires Harmony; load right after it.
+
+Exact optimizations (same results as vanilla) are on by default; options that trim the simulation are labeled in the settings. Every feature has its own toggle, and **Run self-test now** (bottom of the settings page) checks the optimizations against vanilla on your live map and writes `selftest.txt`.
+
+## Folder layout
+| Path | What |
+|---|---|
+| `About/`, `LoadFolders.xml`, `1.7/Assemblies/BigMapPathing.dll` | The mod itself (this folder is the installed mod) |
+| `Source/` | C# source |
+| `build.sh` | Build script (Roslyn `csc` against the game's .NET 10 assemblies + Harmony); see below |
+| `Tests/` | Offline equivalence tests (pathfinding, list removal, gas grid, spawned removal) |
+| `Tools/` | Python IL inspection tools (dnfile/dncil) used to read the game DLLs |
+| `Docs/` | Findings, profiling history, roadmap, notes on other performance mods |
+| `CHANGELOG.md` | Every version |
+
+## Output files
+Written to `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\BigMapPathing\`:
+`stats.csv` (pathfinding, TPS), `speed.csv` (speed cap vs tick cost), `slow_paths.csv`, `profile_*.csv`, `world_pawns.csv`, `selftest.txt`.
+
+## Building
+`build.sh` expects the game's managed DLLs (Assembly-CSharp, UnityStubs, Waylith, System.*) and Harmony's `0Harmony.dll` in the paths at the top of the script; adjust them for your machine. On Windows the same `csc` command works with the .NET SDK installed. The compiled DLL is committed, so building is only needed after code changes.
+
+## History
+Commits were reconstructed from the saved build snapshots of each version (v0.2.1 → v0.14.0), one commit per version, tagged.
