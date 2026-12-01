@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using UnityEngine;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// v0.10 exact gas grid. While any gas exists anywhere on the map (rot stink from one rotting
+/// corpse is enough), vanilla GasGrid.Tick visits Area/64 + Area/32 cells per tick in the map's
+/// random cell order: ~47,000 random memory reads per tick on a 1000x1000 map (~1 ms/tick
+/// measured), even if only a few dozen cells hold gas. This replacement visits the exact same
+/// cells in the same order, but skips cells that hold no gas (where vanilla does nothing), using
+/// a bitset kept up to date from every GasGrid.SetDirect write. Same gas, same random numbers.
+/// </summary>
+public static class FastGas
+{
+    private sealed class State { public GasScan scan = null!; public List<IntVec3> list = null!; }
+
+    private static readonly ConditionalWeakTable<GasGrid, State> states = new();
+    private static GasGrid? lastGrid;
+    private static State? lastState;
+
+    private static AccessTools.FieldRef<GasGrid, uint[]> densityRef = null!;
+    private static AccessTools.FieldRef<GasGrid, Map> mapRef = null!;
+    private static AccessTools.FieldRef<GasGrid, int> cycleDisRef = null!;
+    private static AccessTools.FieldRef<GasGrid, int> cycleDifRef = null!;
+    private static AccessTools.FieldRef<GasGrid, List<IntVec3>> listRef = null!;
+    private static Action<GasGrid, int> dissipate = null!;
+    private static Action<GasGrid, IntVec3> diffuse = null!;
+
+    public static long Ticks, Visits;
+
+    public static void Init()
+    {
+        densityRef = AccessTools.FieldRefAccess<GasGrid, uint[]>("gasDensity");
+        mapRef = AccessTools.FieldRefAccess<GasGrid, Map>("map");
+        cycleDisRef = AccessTools.FieldRefAccess<GasGrid, int>("cycleIndexDissipation");
+        cycleDifRef = AccessTools.FieldRefAccess<GasGrid, int>("cycleIndexDiffusion");
+        listRef = AccessTools.FieldRefAccess<GasGrid, List<IntVec3>>("cellsInRandomOrder");
+        dissipate = AccessTools.MethodDelegate<Action<GasGrid, int>>(AccessTools.Method(typeof(GasGrid), "TryDissipateGases", new[] { typeof(int) }));
+        diffuse = AccessTools.MethodDelegate<Action<GasGrid, IntVec3>>(AccessTools.Method(typeof(GasGrid), "TryDiffuseGases", new[] { typeof(IntVec3) }));
+    }
+
+    private static State? Get(GasGrid g)
+    {
+        if (ReferenceEquals(g, lastGrid)) return lastState;
+        states.TryGetValue(g, out var s);
+        lastGrid = g; lastState = s;
+        return s;
+    }
+
+    private static State Ensure(GasGrid g, Map map, List<IntVec3> list)
+    {
+        var s = Get(g);
+        if (s != null && ReferenceEquals(s.list, list) && s.scan.Area == list.Count) return s;
+        int w = map.Size.x;
+        var scan = new GasScan(list.Count, r => CellIndicesUtility.CellToIndex(list[r], w));
+        scan.Rebuild(densityRef(g));
+        s = new State { scan = scan, list = list };
+        states.AddOrUpdate(g, s);
+        lastGrid = g; lastState = s;
+        return s;
+    }
+
+    // Postfix on both GasGrid.SetDirect(int index, ...) overloads (the IntVec3 overloads call these).
+    public static void SetDirect_Postfix(GasGrid __instance, int index)
+    {
+        var s = Get(__instance);
+        if (s == null) return; // built (from the whole array) on the next tick
+        if ((uint)index < (uint)s.scan.Area && densityRef(__instance)[index] != 0) s.scan.Mark(index);
+    }
+
+    public static bool Tick_Prefix(GasGrid __instance)
+    {
+        if (!BigMapPathingMod.Settings.fastGas) return true;
+        var g = __instance;
+        if (!g.CalculateGasEffects) return false;
+        Map map = mapRef(g);
+        int area = map.Area;
+        List<IntVec3> list = map.cellsInRandomOrder.GetAll();
+        listRef(g) = list;
+        if (list.Count != area) return true; // unexpected; let vanilla handle it
+        var s = Ensure(g, map, list);
+        var scan = s.scan;
+        uint[] density = densityRef(g);
+        int w = map.Size.x;
+        Ticks++;
+
+        int num = Mathf.CeilToInt(area * (1f / 64f));
+        int cycle = cycleDisRef(g);
+        scan.Sweep(ref cycle, num, r =>
+        {
+            int idx = CellIndicesUtility.CellToIndex(list[r], w);
+            dissipate(g, idx);
+            Visits++;
+            if (density[idx] == 0) scan.ClearRank(r);
+        });
+        cycleDisRef(g) = cycle;
+
+        num = Mathf.CeilToInt(area * (1f / 32f));
+        cycle = cycleDifRef(g);
+        scan.Sweep(ref cycle, num, r =>
+        {
+            IntVec3 c = list[r];
+            diffuse(g, c);
+            Visits++;
+            if (density[CellIndicesUtility.CellToIndex(c, w)] == 0) scan.ClearRank(r);
+        });
+        cycleDifRef(g) = cycle;
+
+        if (map.IsHashIntervalTick(600))
+        {
+            g.RecalculateEverHadGas();
+            scan.Rebuild(density); // self-heal in case anything wrote gas without SetDirect
+        }
+        return false;
+    }
+}

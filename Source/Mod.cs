@@ -13,6 +13,8 @@ public class BigMapPathingSettings : ModSettings
     public bool fastSpawnedSearch = true;
     public bool spawnedUnordered = true;
     public int slowPathMs = 20;
+    public bool speedAwareHeuristic = true;
+    public bool fastGas = true;
 
     // Wildlife LOD
     public bool wildlifeLod = true;
@@ -32,6 +34,7 @@ public class BigMapPathingSettings : ModSettings
     public bool thinExistingPlants = false;
     public int thinPerTick = 4;
     public int corpseCleanupDays = 0;
+    public bool aggressiveMothball = false;
 
     // Profiling
     public bool writeStats = true;
@@ -40,6 +43,8 @@ public class BigMapPathingSettings : ModSettings
     public bool profileMap = true;
     public bool profileStats = true;
     public bool profileDetail = false;
+    public bool profileWorld = true;
+    public bool profileFrame = true;
 
     public override void ExposeData()
     {
@@ -49,6 +54,11 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
         Scribe_Values.Look(ref spawnedUnordered, "spawnedUnordered", true);
         Scribe_Values.Look(ref slowPathMs, "slowPathMs", 20);
+        Scribe_Values.Look(ref speedAwareHeuristic, "speedAwareHeuristic", true);
+        Scribe_Values.Look(ref fastGas, "fastGas", true);
+        Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
+        Scribe_Values.Look(ref profileWorld, "profileWorld", true);
+        Scribe_Values.Look(ref profileFrame, "profileFrame", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
         Scribe_Values.Look(ref lodMoving, "lodMoving", true);
@@ -92,6 +102,11 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Stat profiler failed (fixes still active): {e}"); }
         try { PawnProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
+        try { MapProfiler.ApplyFrame(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Frame profiler failed (fixes still active): {e}"); }
+        try { WorldPawnTrims.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] World profiler / mothballing failed (other fixes still active): {e}"); }
+        FastSearch.SpeedAware = Settings.speedAwareHeuristic;
     }
 
     public override string SettingsCategory() => "Big Map Pathing";
@@ -128,8 +143,15 @@ public class BigMapPathingMod : Mod
             "Removing a thing from the list of every spawned thing used a slow generic search. A direct reference scan is used instead. Same result and order.");
         l.CheckboxLabeled("Instant spawned-things removal (internal list order may change)", ref s.spawnedUnordered,
             "Removing anything from the map also removes it from the map's list of every spawned thing, shifting the rest of a ~300k list. With this on it swaps the last entry into the hole instead (like the game's other thing lists already do), found through a position index. Only the order of that internal list changes.");
+        l.CheckboxLabeled("Fast gas grid", ref s.fastGas,
+            "While any gas exists (one rotting corpse's stink is enough), vanilla visits ~47,000 cells per tick on a 1000x1000 map to spread and fade it (~1 ms per tick). Only cells that actually hold gas are visited instead, in the same order. Identical gas and random numbers.");
         l.CheckboxLabeled("Freezing: skip dry land that can't touch water or ice", ref s.freezeWaterOnly,
             "Odyssey's freezing/melting checks temperature for ~600 cells per tick on a 1000x1000 map. Dry land with no ice within 3 cells can never freeze or melt anything, so it's skipped.");
+
+        Header(l, "Pathfinding");
+        l.CheckboxLabeled("Speed-aware path search estimate (fixes long-trip stutters)", ref s.speedAwareHeuristic,
+            "Vanilla's path search guesses the remaining trip at 13 ticks per cell for every pawn. Slower pawns (most animals, walking pace, carrying) really need more, so the search floods most of a huge map: a wild animal leaving a 1000x1000 map took 200+ ms. Using the pawn's own speed for the guess makes those searches ~100x faster. Colonists still get the cheapest path; animals' paths are about as direct as vanilla gives fast pawns.");
+        FastSearch.SpeedAware = s.speedAwareHeuristic;
 
         Header(l, "Wildlife level of detail");
         l.CheckboxLabeled("Wildlife LOD (off-screen calm, healthy wild animals get light updates)", ref s.wildlifeLod,
@@ -166,6 +188,13 @@ public class BigMapPathingMod : Mod
         s.corpseCleanupDays = IntSlider(l, s.corpseCleanupDays == 0 ? "Old wild animal corpse cleanup: off" : $"Old wild animal corpse cleanup: after {s.corpseCleanupDays} days", s.corpseCleanupDays, 0, 30,
             "Wild animal corpses older than this, off-screen, outside your home area and not reserved or designated are removed. 0 = off.");
         l.Label($"  Corpses removed so far: {WorldTrims.CorpsesRemoved:N0}");
+        l.CheckboxLabeled("Aggressive world pawn mothballing", ref s.aggressiveMothball,
+            "Off-map pawns (traders, raiders, visitors who left, faction members) are normally simulated every tick as long as they have any healing injury or illness. With this on, those that don't matter right now are frozen (\"mothballed\") like healthy ones: their wounds stay as they are while off-map. Never applied to faction leaders, kidnapped or player-faction pawns, quest pawns, caravans, transport pods, borrowed, teleporting or pregnant pawns. Applies at the game's next mothball check (every 15000 ticks) or when you press the button.");
+        if (Current.ProgramState == ProgramState.Playing && s.aggressiveMothball)
+        {
+            if (l.ButtonText("Mothball eligible world pawns now"))
+                lastAction = $"Mothballed {WorldPawnTrims.MothballNow()} world pawns.";
+        }
         if (lastAction.Length > 0) l.Label(lastAction);
 
         Header(l, "Profiling");
@@ -176,12 +205,15 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Profile pawn ticks (profile_pawns.csv)", ref s.profilePawns);
         l.CheckboxLabeled("Profile map systems (profile_map.csv)", ref s.profileMap);
         l.CheckboxLabeled("Profile stat lookups (profile_stats.csv, small overhead)", ref s.profileStats);
+        l.CheckboxLabeled("Profile world ticks + world pawn census (profile_world.csv, world_pawns.csv)", ref s.profileWorld);
+        l.CheckboxLabeled("Profile per-frame map update incl. lighting (profile_frame.csv)", ref s.profileFrame);
         l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref s.profileDetail);
 
         Header(l, "Status");
         l.Label("Patches: " + Patches.Status);
         l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Fast gas grid: {FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
         l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
         l.Label("Output folder: " + System.IO.Path.GetDirectoryName(Stats.FilePath));
 

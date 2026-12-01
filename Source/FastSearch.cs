@@ -16,6 +16,17 @@ namespace BigMapPathing;
 /// </summary>
 public static class FastSearch
 {
+    /// <summary>
+    /// Speed-aware heuristic (v0.10, optional, on by default). Vanilla estimates the remaining
+    /// distance as 13 ticks per cell for every pawn. A pawn whose steps cost more (slow animals,
+    /// walking pace, carrying) then gets an estimate far below the real cost, and A* floods
+    /// most of the map: wild animals leaving a 1000x1000 map expanded ~940k cells (200+ ms each).
+    /// Here the estimate uses the pawn's own ticks per cell (never below 13). For colonists
+    /// (strength 1) it stays a lower bound, so paths are still the cheapest; for animals and AI it
+    /// keeps the same greediness vanilla gives a 13-tick pawn.
+    /// </summary>
+    public static volatile bool SpeedAware = true;
+
     [ThreadStatic] private static int[]? stamps;
     [ThreadStatic] private static int generation;
 
@@ -62,6 +73,7 @@ public static class FastSearch
         job.result.Value = default;
         int num = job.indices.CellToIndex(job.destCell);
         bool flag = job.destRect.Area == 1;
+        float hScale = SpeedAware ? math.max(13f, (float)job.moveTicksCardinal) : 13f;
         int num2 = 0;
 
         // InitalizeSearch
@@ -155,7 +167,7 @@ public static class FastSearch
                         int num11 = math.abs(intVec3.z);
                         float num12 = 1f * (float)(num10 + num11) + -0.58579004f * (float)math.min(num10, num11);
                         PathFinderJob.CalcNode value = job.calcGrid[num4];
-                        value.hCost = num12 * 13f * job.heuristicStrength;
+                        value.hCost = num12 * hScale * job.heuristicStrength;
                         job.calcGrid[num4] = value;
                     }
                 }

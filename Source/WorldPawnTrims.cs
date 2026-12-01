@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// v0.10 world: profile of World.WorldTick (scope "world" → profile_world.csv), a census of world
+/// pawns (world_pawns.csv: how many are fully simulated vs mothballed, and what keeps them awake),
+/// and the opt-in "aggressive mothballing".
+///
+/// Vanilla fully ticks every world pawn that has any non-permanent hediff (a scar-in-progress, a
+/// cold, a bruise...). Mothballed pawns only age, once every 15000 ticks. Aggressive mothballing
+/// also mothballs "free" off-map pawns (not faction leaders, kidnapped colonists, quest pawns,
+/// caravan or transport-pod passengers, borrowed, teleporting, player-faction or pregnant pawns)
+/// even with such hediffs. Their injuries and illnesses then stay as they are while they're off
+/// the map, instead of healing or progressing.
+/// </summary>
+public static class WorldPawnTrims
+{
+    public static Profiler.Scope Scope = null!;
+    public static string Status => Scope?.Status ?? "not applied";
+    public static long ExtraMothballed;
+
+    private static AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> aliveRef = null!;
+    private static AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> mothballedRef = null!;
+    private static AccessTools.FieldRef<WorldPawns, HashSet<Pawn>> deadRef = null!;
+    private static Func<WorldPawns, Pawn, HediffDef?>? preventing;
+    private static Func<WorldPawns, Pawn, bool>? shouldMothball;
+    private static DateTime lastCensus = DateTime.MinValue;
+    private static bool censusHeader;
+
+    public static string CensusPath => Path.Combine(Path.GetDirectoryName(Stats.FilePath)!, "world_pawns.csv");
+
+    public static void Apply(Harmony h)
+    {
+        aliveRef = AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsAlive");
+        mothballedRef = AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsMothballed");
+        deadRef = AccessTools.FieldRefAccess<WorldPawns, HashSet<Pawn>>("pawnsDead");
+        try { preventing = AccessTools.MethodDelegate<Func<WorldPawns, Pawn, HediffDef?>>(AccessTools.Method(typeof(WorldPawns), "DefPreventingMothball")); }
+        catch (Exception e) { Log.Warning($"[BigMapPathing] DefPreventingMothball not found: {e.Message}"); }
+        var sm = AccessTools.Method(typeof(WorldPawns), "ShouldMothball");
+        shouldMothball = AccessTools.MethodDelegate<Func<WorldPawns, Pawn, bool>>(sm);
+        h.Patch(sm, postfix: new HarmonyMethod(typeof(WorldPawnTrims), nameof(ShouldMothball_Postfix)));
+
+        // Profile
+        var s = Scope = Profiler.NewScope("world", "profile_world.csv", () => BigMapPathingMod.Settings.profileWorld);
+        Profiler.AddRoot(h, s, "World.WorldTick", AccessTools.Method(typeof(World), nameof(World.WorldTick)));
+        Profiler.AddRoot(h, s, "World.WorldPostTick", AccessTools.Method(typeof(World), nameof(World.WorldPostTick)));
+        Profiler.AddAll(h, s, 1, typeof(WorldPawns), nameof(WorldPawns.WorldPawnsTick), "WorldPawns.WorldPawnsTick");
+        Profiler.AddAll(h, s, 2, typeof(WorldPawnGC), nameof(WorldPawnGC.WorldPawnGCTick), "  WorldPawnGC.WorldPawnGCTick");
+        Profiler.AddAll(h, s, 1, typeof(FactionManager), nameof(FactionManager.FactionManagerTick), "FactionManager.FactionManagerTick");
+        Profiler.AddAll(h, s, 1, typeof(WorldObjectsHolder), nameof(WorldObjectsHolder.WorldObjectsHolderTick), "WorldObjectsHolder.WorldObjectsHolderTick");
+        Profiler.AddAll(h, s, 1, typeof(WorldPathGrid), nameof(WorldPathGrid.WorldPathGridTick), "WorldPathGrid.WorldPathGridTick");
+        Profiler.AddAll(h, s, 1, typeof(IdeoManager), nameof(IdeoManager.IdeoManagerTick), "IdeoManager.IdeoManagerTick");
+        Profiler.AddAll(h, s, 1, "WorldComponentUtility", "WorldComponentTick", "WorldComponentUtility.WorldComponentTick (all world components)");
+        foreach (Type t in typeof(WorldComponent).AllSubclassesNonAbstract().OrderBy(t => t.FullName))
+        {
+            System.Reflection.MethodInfo? m = null;
+            try { m = t.GetMethod("WorldComponentTick", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null); }
+            catch { }
+            if (m == null) continue;
+            Profiler.Add(h, s, 2, $"  {t.Name}.WorldComponentTick [{t.Assembly.GetName().Name}]", m);
+        }
+        Profiler.Finish(s);
+    }
+
+    /// <summary>Why a pawn may never be force-mothballed; null = allowed.</summary>
+    public static string? Protection(Pawn p)
+    {
+        if (p.Dead || p.Destroyed) return "dead";
+        if (p.Faction != null && p.Faction.IsPlayer) return "player faction";
+        if (p.IsCaravanMember()) return "caravan";
+        if (PawnUtility.IsTravelingInTransportPodWorldObject(p)) return "transport pod";
+        if (p.teleporting) return "teleporting";
+        var sit = Find.WorldPawns.GetSituation(p);
+        if (sit != WorldPawnSituation.Free && sit != WorldPawnSituation.ForSaleBySettlement) return sit.ToString();
+        var hediffs = p.health?.hediffSet?.hediffs;
+        if (hediffs != null)
+            foreach (var hd in hediffs)
+            {
+                string n = hd.def.defName;
+                if (hd is Hediff_Pregnant || n.IndexOf("Pregnan", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Labor", StringComparison.Ordinal) >= 0)
+                    return "pregnant";
+            }
+        return null;
+    }
+
+    public static void ShouldMothball_Postfix(Pawn p, ref bool __result)
+    {
+        if (__result || !BigMapPathingMod.Settings.aggressiveMothball) return;
+        try
+        {
+            if (Protection(p) != null) return;
+            __result = true;
+            ExtraMothballed++;
+        }
+        catch { }
+    }
+
+    /// <summary>Settings button: run the mothball check now instead of waiting up to 15000 ticks.</summary>
+    public static int MothballNow()
+    {
+        var wp = Find.WorldPawns;
+        if (wp == null || shouldMothball == null) return 0;
+        var alive = aliveRef(wp);
+        var moth = mothballedRef(wp);
+        int n = 0;
+        foreach (var p in alive.ToList())
+        {
+            bool should;
+            try { should = shouldMothball(wp, p); } catch { continue; }
+            if (!should) continue;
+            alive.Remove(p);
+            moth.Add(p);
+            n++;
+        }
+        return n;
+    }
+
+    // Called from Stats.MaybeFlush (main thread). Writes at most once a minute.
+    public static void MaybeCensus(int gameTick)
+    {
+        if (!BigMapPathingMod.Settings.profileWorld) return;
+        if ((DateTime.Now - lastCensus).TotalSeconds < 60) return;
+        lastCensus = DateTime.Now;
+        var wp = Find.WorldPawns;
+        if (wp == null) return;
+        try
+        {
+            var alive = aliveRef(wp);
+            int moth = mothballedRef(wp).Count, dead = deadRef(wp).Count;
+            var why = new Dictionary<string, int>();
+            var blockers = new Dictionary<string, int>();
+            int wouldAggressive = 0;
+            foreach (var p in alive)
+            {
+                string? prot = null;
+                try { prot = Protection(p); } catch { prot = "err"; }
+                string reason;
+                if (p.IsCaravanMember()) reason = "caravan";
+                else if (PawnUtility.IsTravelingInTransportPodWorldObject(p)) reason = "transport pod";
+                else
+                {
+                    HediffDef? def = null;
+                    try { def = preventing?.Invoke(wp, p); } catch { }
+                    reason = def != null ? "hediff" : "not yet checked (mothball runs every 15000 ticks)";
+                    if (def != null) blockers[def.defName] = blockers.TryGetValue(def.defName, out int c) ? c + 1 : 1;
+                }
+                why[reason] = why.TryGetValue(reason, out int c2) ? c2 + 1 : 1;
+                if (prot == null) wouldAggressive++;
+                else if (reason == "hediff") why["  hediff + protected: " + prot] = why.TryGetValue("  hediff + protected: " + prot, out int c3) ? c3 + 1 : 1;
+            }
+            string Top(Dictionary<string, int> d) => string.Join("; ", d.OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} x{kv.Value}"));
+            var sb = new StringBuilder();
+            if (!censusHeader)
+            {
+                censusHeader = true;
+                if (!File.Exists(CensusPath)) sb.Append("time,gameTicks,alive,mothballed,dead,aliveAllowedForAggressive,extraMothballedSoFar,whyAlive,topHediffsKeepingAwake\n");
+            }
+            sb.Append(string.Format(CultureInfo.InvariantCulture, "{0:yyyy-MM-dd HH:mm:ss},{1},{2},{3},{4},{5},{6},\"{7}\",\"{8}\"\n",
+                DateTime.Now, gameTick, alive.Count, moth, dead, wouldAggressive, ExtraMothballed, Top(why), Top(blockers)));
+            File.AppendAllText(CensusPath, sb.ToString());
+        }
+        catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] world pawn census failed: {e.Message}", 77140403); }
+    }
+}

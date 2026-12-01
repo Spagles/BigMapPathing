@@ -114,8 +114,23 @@ public static class Patches
                 postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.MaxRate_Postfix)));
         });
 
+        // ---- v0.10 ----
+        Try("GasGrid (fast gas)", () =>
+        {
+            FastGas.Init();
+            harmony.Patch(AccessTools.Method(typeof(GasGrid), nameof(GasGrid.Tick)),
+                prefix: new HarmonyMethod(typeof(FastGas), nameof(FastGas.Tick_Prefix)));
+            foreach (var m in typeof(GasGrid).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (m.Name != nameof(GasGrid.SetDirect)) continue;
+                var ps = m.GetParameters();
+                if (ps.Length == 0 || ps[0].ParameterType != typeof(int)) continue;
+                harmony.Patch(m, postfix: new HarmonyMethod(typeof(FastGas), nameof(FastGas.SetDirect_Postfix)));
+            }
+        });
+
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.9.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.10.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

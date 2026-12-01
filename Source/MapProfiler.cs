@@ -77,4 +77,39 @@ public static class MapProfiler
 
         Profiler.Finish(s);
     }
+
+    /// <summary>
+    /// Per-frame map update (scope "frame" → profile_frame.csv). Runs once per rendered frame, not
+    /// per tick; msPerTick is the frame cost spread over the ticks simulated, i.e. what it takes
+    /// away from TPS. Includes the lighting (glow grid) update.
+    /// </summary>
+    public static void ApplyFrame(Harmony h)
+    {
+        var s = Profiler.NewScope("frame", "profile_frame.csv", () => BigMapPathingMod.Settings.profileFrame);
+        Profiler.AddRoot(h, s, "Map.MapUpdate (per frame)", AccessTools.Method(typeof(Map), nameof(Map.MapUpdate)));
+        void F(string field, string method)
+        {
+            var fi = AccessTools.Field(typeof(Map), field);
+            if (fi == null) { s.missing.Add(field + "." + method); return; }
+            Profiler.AddAll(h, s, 1, fi.FieldType, method, field + "." + method);
+        }
+        F("skyManager", "SkyManagerUpdate");
+        F("powerNetManager", "UpdatePowerNetsAndConnections_First");
+        F("regionGrid", "UpdateClean");
+        F("regionAndRoomUpdater", "TryRebuildDirtyRegionsAndRooms");
+        F("glowGrid", "GlowGridUpdate_First");
+        F("lordManager", "LordManagerUpdate");
+        F("postTickVisuals", "ProcessPostTickVisuals");
+        F("mapDrawer", "MapMeshDrawerUpdate_First");
+        F("mapDrawer", "DrawMapMesh");
+        F("dynamicDrawManager", "DrawDynamicThings");
+        F("designationManager", "DrawDesignations");
+        F("overlayDrawer", "DrawAllOverlays");
+        F("flecks", "FleckManagerDraw");
+        F("areaManager", "AreaManagerUpdate");
+        F("weatherManager", "WeatherManagerUpdate");
+        F("flecks", "FleckManagerUpdate");
+        Profiler.AddAll(h, s, 1, "MapComponentUtility", "MapComponentUpdate", "MapComponentUtility.MapComponentUpdate (all map components)");
+        Profiler.Finish(s);
+    }
 }
