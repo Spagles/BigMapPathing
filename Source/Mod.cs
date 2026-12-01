@@ -48,6 +48,7 @@ public class BigMapPathingSettings : ModSettings
     public bool fastMood = true;
     public bool fastWorkScans = true;
     public bool guiTextCache = true;
+    public int workSkipTicks = 600;
 
     // Profiling
     public bool writeStats = true;
@@ -82,6 +83,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastMood, "fastMood", true);
         Scribe_Values.Look(ref fastWorkScans, "fastWorkScans", true);
         Scribe_Values.Look(ref guiTextCache, "guiTextCache", true);
+        Scribe_Values.Look(ref workSkipTicks, "workSkipTicks", 600);
         Scribe_Values.Look(ref profileWorld, "profileWorld", true);
         Scribe_Values.Look(ref profileFrame, "profileFrame", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
@@ -189,6 +191,8 @@ public class BigMapPathingMod : Mod
             "Situational mood thoughts were matched by rescanning the pawn's thought list for every possible thought. A set lookup is used instead. Identical result.");
         l.CheckboxLabeled("Map-wide work search: check the job before the path", ref s.fastWorkScans,
             "When a nearby search for work finds nothing, vanilla scans the whole map and checks whether each candidate is reachable before whether it's even a valid job. Valid-job is checked first, so only real candidates pay for the reachability check. Same result.");
+        s.workSkipTicks = IntSlider(l, s.workSkipTicks == 0 ? "Work search memory: off" : $"Work search memory: skip work types a colonist just found nothing for, for {s.workSkipTicks} ticks (~{s.workSkipTicks / 2500f * 60f:F0} game minutes)", s.workSkipTicks, 0, 2500,
+            "One colonist work search costs ~4 ms on a 1000x1000 map: about 50 kinds of work each search the map, and most find nothing. Kinds that just found nothing are skipped in that colonist's next searches for this long. Firefighting, doctoring and patient care are never skipped, and placing designations, blueprints or bills resets the memory so new orders are picked up at once. 0 = off.");
         l.CheckboxLabeled("UI: cache text measurement", ref s.guiTextCache,
             "Windows and labels measure the same text every frame. Sizes are remembered per font, size, wrapping, text and width. Nothing on screen changes; smoother UI, especially in big lists.");
 
@@ -279,6 +283,7 @@ public class BigMapPathingMod : Mod
         l.Label("Patches: " + Patches.Status);
         l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Work searches: {WorkSkip.Skipped:N0} work types skipped, {WorkSkip.Remembered:N0} remembered, memory reset by player orders {WorkSkip.Clears:N0} times");
         l.Label($"Reservations answered without scanning: {ReservationIndex.FastAnswers:N0}. Region moves skipped: {ColonyFast.RegionMovesSkipped:N0}. Beauty cells cached/computed: {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}. Full storage cells skipped: {ColonyFast.StoreHits:N0}. Work candidates rejected before path check: {ColonyFast.WorkPrechecksRejected:N0}. Text sizes cached/measured: {TextCache.Hits:N0}/{TextCache.Misses:N0}");
         l.Label($"Fast ice: {FastIce.Ticks:N0} ticks, {FastIce.Visits:N0} cells visited, {FastIce.WarmSkips:N0} skipped (too warm to freeze)");
         l.Label($"Fast gas grid: {(FastGas.Owner.Length > 0 ? "handled by " + FastGas.Owner + ", " : "")}{FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
