@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using Verse;
@@ -31,9 +34,11 @@ public static class PawnProfiler
         void All(int d, string type, string method, string? label = null) => Profiler.AddAll(h, s, d, type, method, label);
 
         // Roots, split by pawn category.
-        Profiler.AddRoot(h, s, "Pawn.Tick", AccessTools.Method(typeof(Pawn), "Tick"), Category);
-        Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category);
-        Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category);
+        // With detailed profiling on, inner timers measure colonists only (that's what we're looking into).
+        Func<object?, bool>? colonistsOnly = BigMapPathingMod.Settings.profileDetail ? (o => o is Pawn p && p.IsColonist) : null;
+        Profiler.AddRoot(h, s, "Pawn.Tick", AccessTools.Method(typeof(Pawn), "Tick"), Category, colonistsOnly);
+        Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category, colonistsOnly);
+        Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category, colonistsOnly);
 
         WildlifeLod.SlotLight = Profiler.Manual(s, 1, "Wildlife LOD: light ticks (full Pawn.Tick skipped)");
         WildlifeLod.SlotLightMoving = Profiler.Manual(s, 1, "Wildlife LOD: light ticks while walking");
@@ -117,6 +122,33 @@ public static class PawnProfiler
         All(1, "Pawn_ApparelTracker", "ApparelTrackerTickRare");
         All(1, "Pawn_TrainingTracker", "TrainingTrackerTickRare");
         All(1, "GenTemperature", "PushHeat");
+
+        // ---- v0.13 colonist deep dive: every work giver, job giver, need and thought worker override ----
+        void Overrides(Type baseType, int depth, params string[] methods)
+        {
+            foreach (Type t in baseType.AllSubclassesNonAbstract().OrderBy(t => t.FullName))
+                foreach (string mn in methods)
+                {
+                    MethodInfo? m = null;
+                    try { m = t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly).FirstOrDefault(x => x.Name == mn && !x.IsAbstract); }
+                    catch { }
+                    if (m == null) continue;
+                    Profiler.Add(h, s, depth, $"{t.Name}.{mn} [{t.Assembly.GetName().Name}]", m);
+                }
+        }
+        Overrides(typeof(RimWorld.WorkGiver_Scanner), 3, "PotentialWorkThingsGlobal", "PotentialWorkCellsGlobal", "HasJobOnThing", "HasJobOnCell", "ShouldSkip");
+        Overrides(typeof(Verse.AI.ThinkNode_JobGiver), 3, "TryGiveJob");
+        Overrides(typeof(RimWorld.Need), 2, "NeedInterval");
+        Overrides(typeof(RimWorld.ThoughtWorker), 3, "CurrentStateInternal", "CurrentSocialStateInternal");
+        All(2, "GenClosest", "ClosestThingReachable");
+        All(2, "GenClosest", "ClosestThing_Global_Reachable");
+        All(2, "GenClosest", "ClosestThing_Global");
+        All(2, "GenClosest", "RegionwiseBFSWorker");
+        All(2, "Reachability", "CanReach");
+        All(2, "StoreUtility", "TryFindBestBetterStorageFor");
+        All(2, "ForbidUtility", "IsForbidden");
+        All(2, "PawnUtility", "PawnBlockingPathAt");
+        All(2, "JobUtility", "TryStartErrorRecoverJob");
 
         Profiler.Finish(s);
     }

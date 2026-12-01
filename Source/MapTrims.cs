@@ -42,11 +42,21 @@ public static class MapTrims
         ref float head = ref swayHeadRef!(__instance);
         if (Prefs.PlantWindSway) head += Mathf.Min(__instance.WindSpeed, 1f);
         else head = 0f;
-        if (Find.CurrentMap == map && plantMaterials != null)
-        {
-            for (int k = 0; k < plantMaterials.Count; k++) plantMaterials[k].SetFloat(ShaderPropertyIDs.SwayHead, head);
-        }
+        // The shader value is only read when a frame is drawn: push it once per frame (MapUpdate_Postfix)
+        // instead of on every tick (~20 ticks per frame at high speed, thousands of plant materials).
+        if (Find.CurrentMap == map) swayPending = true;
         return false;
+    }
+
+    private static bool swayPending;
+
+    // Postfix on Map.MapUpdate (once per rendered frame).
+    public static void MapUpdate_Postfix(Map __instance)
+    {
+        if (!swayPending || plantMaterials == null || swayHeadRef == null || Find.CurrentMap != __instance) return;
+        swayPending = false;
+        float head = swayHeadRef(__instance.windManager);
+        for (int k = 0; k < plantMaterials.Count; k++) plantMaterials[k].SetFloat(ShaderPropertyIDs.SwayHead, head);
     }
 
     // ---------------- Ground weather ----------------

@@ -20,7 +20,7 @@ namespace BigMapPathing;
 /// </summary>
 public static class FastIce
 {
-    private const int Block = 8, ChunkPerTick = 4096;
+    private const int Block = 8, ChunkPerTick = 1024;
 
     private sealed class State
     {
@@ -40,7 +40,7 @@ public static class FastIce
     private static MethodInfo? tryPeek, dequeue, countGetter;
     private static FieldInfo? cellField;
     [ThreadStatic] public static bool InSweep;
-    public static long Ticks, Visits;
+    public static long Ticks, Visits, WarmSkips;
 
     public static void Init()
     {
@@ -81,8 +81,22 @@ public static class FastIce
         }
         else
         {
+            // Water only freezes at -7 C or colder. When it's clearly warmer outdoors, water cells with
+            // no ice near them can't change, so they're skipped (cells with or near ice still melt as usual).
+            bool warm = map.mapTemperature.OutdoorTemp > -2f;
+            var tg = map.terrainGrid;
+            int w = map.Size.x, h = map.Size.z;
             InSweep = true;
-            try { st.scan.Sweep(ref cycle, num, r => { fm.DoCellSteadyEffects(st.list[r]); Visits++; }); }
+            try
+            {
+                st.scan.Sweep(ref cycle, num, r =>
+                {
+                    IntVec3 c = st.list[r];
+                    if (warm && tg.TempTerrainAt(c) == null && !NearIce(st, c, w, h)) { WarmSkips++; return; }
+                    fm.DoCellSteadyEffects(c);
+                    Visits++;
+                });
+            }
             finally { InSweep = false; }
         }
         cycleRef(tm) = cycle;

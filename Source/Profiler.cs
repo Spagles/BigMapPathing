@@ -46,6 +46,7 @@ public static class Profiler
         public Scope Scope = null!;
         public string Label = "";
         public Func<object?, string>? Category;
+        public Func<object?, bool>? InnerFilter; // inner timers only run for roots this accepts
         public readonly Dictionary<string, Slot> ByCategory = new();
         public Slot Get(string cat)
         {
@@ -72,6 +73,7 @@ public static class Profiler
     [ThreadStatic] private static string? activeCategory;
 
     public static int ActiveScope => activeScope;
+    [ThreadStatic] private static bool innerSuppressed;
 
     public static Scope NewScope(string name, string fileName, Func<bool> enabled)
     {
@@ -82,12 +84,12 @@ public static class Profiler
 
     // ---------- registration ----------
 
-    public static void AddRoot(Harmony h, Scope scope, string label, MethodBase? m, Func<object?, string>? category = null)
+    public static void AddRoot(Harmony h, Scope scope, string label, MethodBase? m, Func<object?, string>? category = null, Func<object?, bool>? innerFilter = null)
     {
         if (m == null) { scope.missing.Add(label); return; }
         try
         {
-            roots[m] = new RootInfo { Scope = scope, Label = label, Category = category };
+            roots[m] = new RootInfo { Scope = scope, Label = label, Category = category, InnerFilter = innerFilter };
             h.Patch(m,
                 prefix: new HarmonyMethod(typeof(Profiler), nameof(Root_Prefix)) { priority = Priority.First },
                 finalizer: new HarmonyMethod(typeof(Profiler), nameof(Root_Finalizer)) { priority = Priority.Last });
@@ -183,6 +185,8 @@ public static class Profiler
             string cat = "";
             if (r.Category != null) { try { cat = r.Category(__instance); } catch { cat = "?"; } }
             activeCategory = cat;
+            innerSuppressed = false;
+            if (r.InnerFilter != null) { try { innerSuppressed = !r.InnerFilter(__instance); } catch { innerSuppressed = true; } }
         }
         else if (activeScope != r.Scope.Id)
         {
@@ -209,7 +213,7 @@ public static class Profiler
 
     public static void Inner_Prefix(out long __state)
     {
-        __state = activeScope != 0 ? Stopwatch.GetTimestamp() : 0;
+        __state = activeScope != 0 && !innerSuppressed ? Stopwatch.GetTimestamp() : 0;
     }
 
     public static Exception? Inner_Finalizer(MethodBase __originalMethod, long __state, Exception? __exception)
