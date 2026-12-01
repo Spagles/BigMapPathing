@@ -35,7 +35,9 @@ public static class PawnProfiler
         Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category);
         Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category);
 
-        WildlifeLod.SlotSkipped = Profiler.Manual(s, 1, "Wildlife LOD: skipped Pawn.Tick calls");
+        WildlifeLod.SlotLight = Profiler.Manual(s, 1, "Wildlife LOD: light ticks (full Pawn.Tick skipped)");
+        foreach (WildlifeLod.Reject r in System.Enum.GetValues(typeof(WildlifeLod.Reject)))
+            WildlifeLod.RejectSlots[(int)r] = Profiler.Manual(s, 2, "LOD not applied (wild animal): " + r);
 
         if (!BigMapPathingMod.Settings.profileDetail)
         {

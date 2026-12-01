@@ -1,59 +1,40 @@
-using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using Verse;
-using Verse.AI;
 
 namespace BigMapPathing;
 
 /// <summary>
-/// Wildlife level-of-detail for Pawn.Tick.
+/// Wildlife level-of-detail for Pawn.Tick (v2, "light ticks").
 ///
 /// In 1.7 every pawn runs Pawn.Tick() every game tick (only TickInterval is throttled).
-/// On a 1000x1000 map that's ~750 wild animals, most of them standing around off-screen.
+/// On a 1000x1000 map that's ~750 wild animals, mostly standing, grazing in place or sleeping off-screen.
 ///
-/// A wild animal is "dormant" when it is: spawned, not dead/downed, factionless, an animal,
+/// A wild animal is "dormant" when it is: spawned, alive, not downed, factionless, an animal,
 /// off-screen, not selected, not moving, in a plain Stance_Mobile (not attacking, stunned or
-/// staggered), completely healthy (no hediffs), not in a mental state, not burning, not flying,
-/// and its current toil is a pure "wait N ticks" toil (Delay mode, no tick/pre-tick actions,
-/// no pending toil switch, no job mote).
+/// staggered), completely healthy (no hediffs), not in a mental state, not burning, not flying.
 ///
-/// Dormant animals run their full Tick() once every N ticks instead of every tick. When a tick
-/// is skipped, the job driver's toil countdown would have gone down by one; we add those skipped
-/// ticks back to the countdown right before the next real Tick (only if it's still the same
-/// driver and toil), so waits end at almost the same time as vanilla (at most N-1 ticks late).
-/// Rare ticks (every 250) and blood rain still run on their exact tick even when skipped.
-/// TickInterval (needs, mind state, job overrides/fleeing checks) is never touched.
+/// Dormant animals get a full Tick() once every N ticks. On the other ticks they get a
+/// "light tick": the job tracker still ticks (so the current job/toil runs exactly as vanilla:
+/// countdowns, sleep, end/fail checks, tick actions), the 250-tick rare tick still runs on its
+/// exact tick, and blood rain is still checked. What's skipped on light ticks is the rest of
+/// Pawn.Tick: path follower (not moving), verbs/stance (not fighting), health (no hediffs),
+/// equipment/inventory/abilities/genes, comps' per-tick work, sounds and visual effecters (off-screen).
+/// TickInterval (needs, mind state, job expiry, fleeing/think checks) is never touched.
 /// Eligibility is re-checked every tick: any change makes the animal tick normally again at once.
 /// </summary>
 public static class WildlifeLod
 {
-    private sealed class State
-    {
-        public JobDriver? driver;
-        public int toilIndex;
-        public int skipped;
-    }
+    public static long LightTicks, FullTicks;
+    public static Profiler.Slot? SlotLight;
 
-    private static readonly Dictionary<Pawn, State> states = new(ReferenceEqualityComparer.Instance);
-
-    private static AccessTools.FieldRef<JobDriver, int>? curToilIndexRef;
-    private static AccessTools.FieldRef<JobDriver, bool>? wantBeginNextToilRef;
-    private static AccessTools.FieldRef<JobDriver, List<Toil>>? toilsRef;
-
-    public static long SkippedTicks, RealTicks;
-    public static Profiler.Slot? SlotSkipped;
+    // Why animals were not dormant (diagnostics, counted only for wild animals).
+    public enum Reject { OnScreen, Moving, Stance, Hurt, MentalState, Selected, NotSpawnedOrDowned, Flying, Burning }
+    public static readonly Profiler.Slot?[] RejectSlots = new Profiler.Slot?[System.Enum.GetValues(typeof(Reject)).Length];
 
     private static int viewRectTick = -1;
     private static Map? viewMap;
     private static CellRect viewRect;
-
-    public static void Init()
-    {
-        curToilIndexRef = AccessTools.FieldRefAccess<JobDriver, int>("curToilIndex");
-        wantBeginNextToilRef = AccessTools.FieldRefAccess<JobDriver, bool>("wantBeginNextToil");
-        toilsRef = AccessTools.FieldRefAccess<JobDriver, List<Toil>>("toils");
-    }
 
     private static bool OnScreen(Pawn p)
     {
@@ -67,66 +48,46 @@ public static class WildlifeLod
         return p.Map == viewMap && viewRect.Contains(p.Position);
     }
 
-    private static Toil? CurToil(JobDriver d, Pawn p)
+    /// <summary>Returns null if dormant, otherwise why not. Non-wild-animals return NotSpawnedOrDowned without counting.</summary>
+    private static Reject? Check(Pawn p, out bool isWildAnimal)
     {
-        int i = curToilIndexRef!(d);
-        List<Toil> toils = toilsRef!(d);
-        if (i < 0 || d.job == null || p.CurJob != d.job || toils == null || i >= toils.Count) return null;
-        return toils[i];
-    }
-
-    public static bool Dormant(Pawn p)
-    {
-        if (!p.Spawned || p.Dead || p.Downed || p.Faction != null) return false;
+        isWildAnimal = false;
+        if (p.Faction != null) return Reject.NotSpawnedOrDowned;
         var race = p.RaceProps;
-        if (race == null || !race.Animal) return false;
-        if (p.pather == null || p.pather.Moving) return false;
+        if (race == null || !race.Animal) return Reject.NotSpawnedOrDowned;
+        isWildAnimal = true;
+        if (!p.Spawned || p.Dead || p.Downed) return Reject.NotSpawnedOrDowned;
+        if (p.pather == null || p.pather.Moving) return Reject.Moving;
         var stances = p.stances;
-        if (stances == null || stances.curStance == null || stances.curStance.GetType() != typeof(Stance_Mobile)) return false;
-        if (stances.stunner.Stunned || stances.stagger.Staggered) return false;
-        if (p.health.hediffSet.hediffs.Count != 0) return false;
-        if (p.InMentalState || p.Flying || p.IsBurning()) return false;
-        var d = p.jobs?.curDriver;
-        if (d == null || p.CurJob == null || p.CurJob.mote != null) return false;
-        if (wantBeginNextToilRef!(d)) return false;
-        Toil? t = CurToil(d, p);
-        if (t == null || t.defaultCompleteMode != ToilCompleteMode.Delay || t.tickAction != null) return false;
-        if (t.preTickActions != null && t.preTickActions.Count != 0) return false;
-        if (Find.Selector.IsSelected(p)) return false;
-        if (OnScreen(p)) return false;
-        return true;
-    }
-
-    private static void Compensate(Pawn p, State st)
-    {
-        if (st.skipped > 0)
-        {
-            var d = p.jobs?.curDriver;
-            if (d != null && ReferenceEquals(d, st.driver) && curToilIndexRef!(d) == st.toilIndex)
-            {
-                d.ticksLeftThisToil -= st.skipped;
-                d.debugTicksSpentThisToil += st.skipped;
-            }
-        }
-        st.skipped = 0;
-        st.driver = null;
+        if (stances == null || stances.curStance == null || stances.curStance.GetType() != typeof(Stance_Mobile)
+            || stances.stunner.Stunned || stances.stagger.Staggered) return Reject.Stance;
+        if (p.health.hediffSet.hediffs.Count != 0) return Reject.Hurt;
+        if (p.InMentalState) return Reject.MentalState;
+        if (p.Flying) return Reject.Flying;
+        if (p.IsBurning()) return Reject.Burning;
+        if (Find.Selector.IsSelected(p)) return Reject.Selected;
+        if (OnScreen(p)) return Reject.OnScreen;
+        return null;
     }
 
     // Harmony prefix on Pawn.Tick, runs before the profiler (priority 1000).
     public static bool Prefix(Pawn __instance)
     {
-        if (!BigMapPathingMod.Settings.wildlifeLod || curToilIndexRef == null) return true;
+        if (!BigMapPathingMod.Settings.wildlifeLod) return true;
         Pawn p = __instance;
-        states.TryGetValue(p, out var st);
 
-        bool dormant;
-        try { dormant = Dormant(p); }
-        catch { dormant = false; }
+        Reject? reject;
+        bool wild;
+        try { reject = Check(p, out wild); }
+        catch { return true; }
 
-        if (!dormant)
+        if (reject != null)
         {
-            if (st != null) { Compensate(p, st); states.Remove(p); }
-            RealTicks++;
+            if (wild)
+            {
+                var slot = RejectSlots[(int)reject.Value];
+                if (slot != null) Profiler.Record(slot, 0);
+            }
             return true;
         }
 
@@ -134,35 +95,23 @@ public static class WildlifeLod
         if (n < 2) n = 2;
         if ((Find.TickManager.TicksGame + p.thingIDNumber) % n == 0)
         {
-            if (st != null) Compensate(p, st);
-            RealTicks++;
+            FullTicks++;
             return true;
         }
 
-        // Skip this tick.
-        st ??= states[p] = new State();
-        var d = p.jobs.curDriver;
-        int toil = curToilIndexRef(d);
-        if (st.skipped > 0 && (!ReferenceEquals(st.driver, d) || st.toilIndex != toil)) st.skipped = 0;
-        st.driver = d;
-        st.toilIndex = toil;
-        st.skipped++;
-
-        // Keep the parts of Pawn.Tick that must happen on an exact tick.
-        if (p.IsHashIntervalTick(250)) p.TickRare();
-        BloodRainUtility.BloodRainTick(p);
-
-        SkippedTicks++;
-        if (SlotSkipped != null) Profiler.Record(SlotSkipped, 0);
+        // Light tick: same order as in Pawn.Tick for the parts we keep.
+        try
+        {
+            if (p.IsHashIntervalTick(250)) p.TickRare();
+            p.jobs?.JobTrackerTick();
+            if (p.Spawned) BloodRainUtility.BloodRainTick(p);
+        }
+        catch (System.Exception e)
+        {
+            Log.ErrorOnce($"[BigMapPathing] Wildlife LOD light tick failed for {p}: {e}", p.thingIDNumber ^ 0x51D);
+        }
+        LightTicks++;
+        if (SlotLight != null) Profiler.Record(SlotLight, 0);
         return false;
-    }
-
-    /// <summary>Forget animals that despawned (called occasionally).</summary>
-    public static void Cleanup()
-    {
-        if (states.Count == 0) return;
-        var dead = new List<Pawn>();
-        foreach (var kv in states) if (!kv.Key.Spawned) dead.Add(kv.Key);
-        foreach (var p in dead) states.Remove(p);
     }
 }

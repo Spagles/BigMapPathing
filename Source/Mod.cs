@@ -65,9 +65,9 @@ public class BigMapPathingMod : Mod
             "Vanilla finds the thing with a slow generic equality search over every spawned thing on the map. " +
             "With this on, it uses a direct reference scan. Same result, same list order. Turn off to compare.");
         l.CheckboxLabeled("Wildlife LOD (idle off-screen wild animals update less often)", ref Settings.wildlifeLod,
-            "Healthy, idle, off-screen wild animals that are just waiting run their per-tick update once every N ticks instead of every tick. " +
-            "Their wait timers are corrected so they behave almost exactly like vanilla. Anything that happens to them makes them update normally again immediately. " +
-            "Needs, fleeing and other slower checks are not affected.");
+            "Healthy, calm, still, off-screen wild animals get their full per-tick update once every N ticks. " +
+            "On the other ticks their current job still runs exactly as vanilla; only movement, combat, health, effects and sounds are skipped (none of which apply to them). " +
+            "Anything that happens to them makes them update normally again immediately. Needs, fleeing and other slower checks are not affected.");
         l.Label($"  Wildlife LOD interval: every {Settings.lodInterval} ticks");
         Settings.lodInterval = (int)System.Math.Round(l.Slider(Settings.lodInterval, 2f, 10f));
         l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref Settings.profileDetail);
@@ -79,7 +79,7 @@ public class BigMapPathingMod : Mod
         l.Label("Plant profiler: " + PlantProfiler.Status);
         l.Label("Pawn profiler: " + PawnProfiler.Status);
         l.Label("Stats file: " + Stats.FilePath);
-        l.Label($"Wildlife LOD: {WildlifeLod.SkippedTicks:N0} pawn ticks skipped, {WildlifeLod.RealTicks:N0} run");
+        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks, {WildlifeLod.FullTicks:N0} full ticks for dormant animals");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}");
         l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
         l.Label($"Searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
