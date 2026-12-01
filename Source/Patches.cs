@@ -129,6 +129,12 @@ public static class Patches
             }
         });
 
+        Try("WildPlantSpawner.CheckSpawnWildPlantAt (edge-first plants)", () =>
+        {
+            WorldTrims.plantSpawnerMapRef = AccessTools.FieldRefAccess<RimWorld.WildPlantSpawner, Map>("map");
+            harmony.Patch(AccessTools.Method(typeof(RimWorld.WildPlantSpawner), "CheckSpawnWildPlantAt"),
+                prefix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.CheckSpawn_Prefix)));
+        });
         Try("TempTerrainManager.Tick (fast ice)", () =>
         {
             FastIce.Init();

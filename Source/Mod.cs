@@ -32,6 +32,7 @@ public class BigMapPathingSettings : ModSettings
     public int wildlifePct = 100;
     public int plantPct = 100;
     public bool thinExistingPlants = false;
+    public bool plantEdgeFirst = true;
     public int thinPerTick = 4;
     public int corpseCleanupDays = 0;
     public bool aggressiveMothball = false;
@@ -78,6 +79,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref wildlifePct, "wildlifePct", 100);
         Scribe_Values.Look(ref plantPct, "plantPct", 100);
         Scribe_Values.Look(ref thinExistingPlants, "thinExistingPlants", false);
+        Scribe_Values.Look(ref plantEdgeFirst, "plantEdgeFirst", true);
         Scribe_Values.Look(ref thinPerTick, "thinPerTick", 4);
         Scribe_Values.Look(ref corpseCleanupDays, "corpseCleanupDays", 0);
         Scribe_Values.Look(ref writeStats, "writeStats", true);
@@ -200,10 +202,12 @@ public class BigMapPathingMod : Mod
         }
         s.plantPct = IntSlider(l, $"Wild plant density: {s.plantPct}% of vanilla", s.plantPct, 10, 100,
             "Wild plants regrow to this fraction of vanilla density (~310k plants on 1000x1000). Crops and plants in growing zones or your home area are never touched.");
+        l.CheckboxLabeled("  Keep plants in the middle, clear them from the edges inward", ref s.plantEdgeFirst,
+            "Instead of thinning everywhere evenly, plants keep full vanilla density in a square around the map center and fade out toward the edges (empty outer band). The square is sized so the map as a whole has the percentage above. Applies to regrowth and to thinning.");
         l.CheckboxLabeled("  Gradually thin existing wild plants down to that density", ref s.thinExistingPlants,
             "Removes a few random off-screen wild plants per tick (outside home area and growing zones, not designated or reserved) until the map reaches the target. Stops by itself.");
         s.thinPerTick = IntSlider(l, $"  Thinning speed: {s.thinPerTick} plants per tick", s.thinPerTick, 1, 20);
-        l.Label($"  Thinning: {WorldTrims.ThinStatus}. Removed so far: {WorldTrims.PlantsThinned:N0}");
+        l.Label($"  Thinning: {WorldTrims.ThinStatus}. Removed so far: {WorldTrims.PlantsThinned:N0}" + (s.plantEdgeFirst ? $" (working {WorldTrims.ThinRing} cells in from the edge)" : ""));
         s.corpseCleanupDays = IntSlider(l, s.corpseCleanupDays == 0 ? "Old wild animal corpse cleanup: off" : $"Old wild animal corpse cleanup: after {s.corpseCleanupDays} days", s.corpseCleanupDays, 0, 30,
             "Wild animal corpses older than this, off-screen, outside your home area and not reserved or designated are removed. 0 = off.");
         l.Label($"  Corpses removed so far: {WorldTrims.CorpsesRemoved:N0}");

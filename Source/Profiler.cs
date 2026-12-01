@@ -112,8 +112,8 @@ public static class Profiler
             if (innerPatched.Add(m))
             {
                 h.Patch(m,
-                    prefix: new HarmonyMethod(typeof(Profiler), nameof(Inner_Prefix)),
-                    finalizer: new HarmonyMethod(typeof(Profiler), nameof(Inner_Finalizer)));
+                    prefix: new HarmonyMethod(typeof(Profiler), nameof(Inner_Prefix)) { priority = Priority.First + 1 },
+                    finalizer: new HarmonyMethod(typeof(Profiler), nameof(Inner_Finalizer)) { priority = Priority.Last });
             }
             scope.ok++;
         }

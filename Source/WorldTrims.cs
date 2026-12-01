@@ -62,10 +62,77 @@ public static class WorldTrims
     public static void PlantDensity_Postfix(ref float __result)
     {
         int pct = BigMapPathingMod.Settings.plantPct;
-        if (pct < 100) __result *= pct / 100f;
+        if (pct < 100 && !BigMapPathingMod.Settings.plantEdgeFirst) __result *= pct / 100f;
     }
 
-    private sealed class ThinState { public int cursor; public int lastCheckTick = -99999; public bool active; }
+    // ---------------- Edge-first plant layout (v0.11) ----------------
+    // Plants keep full vanilla density in a centered square and fade to none toward the map edge.
+    // The square is sized so the whole map ends up with plantPct% of vanilla's plants.
+    private const float EdgeFade = 0.15f; // fade band, as a fraction of the distance center→edge
+    private static int cachedPct = -1;
+    private static float coreR = 1f;
+
+    /// <summary>0 = map edge ... 1 = center, as "square rings" (distance to the nearest edge).</summary>
+    private static float Ring(IntVec3 c, Map map)
+    {
+        float hx = (map.Size.x - 1) / 2f, hz = (map.Size.z - 1) / 2f;
+        float tx = Math.Abs(c.x - hx) / Math.Max(1f, hx), tz = Math.Abs(c.z - hz) / Math.Max(1f, hz);
+        return Math.Max(tx, tz); // 0 at center, 1 at edge
+    }
+
+    private static float WeightAtT(float t, float r) =>
+        t <= r ? 1f : t >= r + EdgeFade ? 0f : 1f - (t - r) / EdgeFade;
+
+    private static float CoreRadius(int pct)
+    {
+        if (pct == cachedPct) return coreR;
+        float target = pct / 100f, lo = 0f, hi = 1f;
+        for (int it = 0; it < 40; it++)
+        {
+            float r = (lo + hi) / 2f, avg = 0f;
+            const int N = 2000; // fraction of cells with ring <= t is t^2 → density 2t dt
+            for (int k = 0; k < N; k++) { float t = (k + 0.5f) / N; avg += WeightAtT(t, r) * 2f * t / N; }
+            if (avg < target) lo = r; else hi = r;
+        }
+        cachedPct = pct;
+        coreR = (lo + hi) / 2f;
+        return coreR;
+    }
+
+    /// <summary>Chance (0..1) that a wild plant is allowed at this cell in edge-first mode.</summary>
+    public static float EdgeWeight(IntVec3 c, Map map)
+    {
+        int pct = BigMapPathingMod.Settings.plantPct;
+        if (pct >= 100) return 1f;
+        return WeightAtT(Ring(c, map), CoreRadius(pct));
+    }
+
+    // Prefix on WildPlantSpawner.CheckSpawnWildPlantAt(IntVec3 c, ...): no regrowth near the edges.
+    public static bool CheckSpawn_Prefix(WildPlantSpawner __instance, object[] __args, ref bool __result, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        var s = BigMapPathingMod.Settings;
+        if (!s.plantEdgeFirst || s.plantPct >= 100) return true;
+        if (__args.Length == 0 || __args[0] is not IntVec3 c) return true;
+        Map? map = plantSpawnerMapRef?.Invoke(__instance);
+        if (map == null) return true;
+        float w = EdgeWeight(c, map);
+        if (w >= 1f || (w > 0f && CellKeep(c) < w)) return true;
+        __result = false;
+        return false;
+    }
+
+    public static AccessTools.FieldRef<WildPlantSpawner, Map>? plantSpawnerMapRef;
+
+    /// <summary>Fixed pseudo-random 0..1 per cell, so regrowth and thinning agree on which fade-band cells keep plants.</summary>
+    private static float CellKeep(IntVec3 c)
+    {
+        uint hsh = (uint)(c.x * 73856093) ^ (uint)(c.z * 19349663) ^ 0x9E3779B9u;
+        hsh ^= hsh >> 16; hsh *= 0x7FEB352Du; hsh ^= hsh >> 15; hsh *= 0x846CA68Bu; hsh ^= hsh >> 16;
+        return (hsh & 0xFFFFFF) / 16777216f;
+    }
+
+    private sealed class ThinState { public int cursor; public int ring; public int lastCheckTick = -99999; public bool active; }
     private static readonly Dictionary<int, ThinState> thin = new();
     public static long PlantsThinned;
     public static string ThinStatus = "idle";
@@ -90,11 +157,14 @@ public static class WorldTrims
         {
             st.lastCheckTick = now;
             float desired = map.wildPlantSpawner.CurrentWholeMapNumDesiredPlants;
+            if (s.plantEdgeFirst) desired *= s.plantPct / 100f; // density factor isn't reduced in this mode
             int have = map.listerThings.ThingsInGroup(ThingRequestGroup.Plant).Count;
             st.active = desired > 0 && have > desired * 1.05f;
             ThinStatus = st.active ? $"thinning: {have:N0} plants, target ~{desired:N0}" : $"at target: {have:N0} plants, target ~{desired:N0}";
         }
         if (!st.active) return;
+
+        if (s.plantEdgeFirst) { ThinEdgeFirst(map, st); return; }
 
         float removeChance = 1f - s.plantPct / 100f;
         int area = map.Area;
@@ -111,6 +181,54 @@ public static class WorldTrims
             removed++;
         }
         PlantsThinned += removed;
+    }
+
+    /// <summary>
+    /// Walks square rings from the map edge inward and removes wild plants that the edge-first
+    /// layout doesn't allow there (all of them in the outer band, some in the fade band). When it
+    /// reaches the full-density core it starts again at the edge.
+    /// </summary>
+    private static void ThinEdgeFirst(Map map, ThinState st)
+    {
+        var s = BigMapPathingMod.Settings;
+        int w = map.Size.x, h = map.Size.z;
+        int maxRing = (Math.Min(w, h) - 1) / 2;
+        float r = CoreRadius(s.plantPct);
+        int removed = 0, budget = s.thinPerTick;
+        for (int visited = 0; visited < 400 && removed < budget; visited++)
+        {
+            if (st.ring > maxRing) { st.ring = 0; st.cursor = 0; }
+            int k = st.ring;
+            int x0 = k, z0 = k, x1 = w - 1 - k, z1 = h - 1 - k;
+            int rw = x1 - x0, rh = z1 - z0;
+            int perimeter = (rw <= 0 || rh <= 0) ? Math.Max(1, (rw + 1) * (rh + 1)) : 2 * (rw + rh);
+            if (st.cursor >= perimeter) { st.ring++; st.cursor = 0; continue; }
+            IntVec3 c = RingCell(x0, z0, rw, rh, st.cursor++);
+            float wt = WeightAtT(Ring(c, map), r);
+            if (wt >= 1f) { st.ring = 0; st.cursor = 0; break; }
+            Plant? plant = c.GetPlant(map);
+            if (plant == null || !IsWildPlant(plant, map) || WildlifeLod.IsOnScreen(map, c)) continue;
+            if (map.reservationManager.IsReservedByAnyoneOf(plant, Faction.OfPlayer) || map.designationManager.HasMapDesignationOn(plant)) continue;
+            if (wt > 0f && CellKeep(c) < wt) continue;
+            plant.Destroy(DestroyMode.Vanish);
+            removed++;
+        }
+        PlantsThinned += removed;
+        ThinRing = st.ring;
+    }
+
+    public static int ThinRing;
+
+    private static IntVec3 RingCell(int x0, int z0, int rw, int rh, int i)
+    {
+        if (rw <= 0 || rh <= 0) return new IntVec3(x0 + (rw <= 0 ? 0 : i), 0, z0 + (rw <= 0 ? i : 0));
+        if (i < rw) return new IntVec3(x0 + i, 0, z0);                 // bottom, left→right
+        i -= rw;
+        if (i < rh) return new IntVec3(x0 + rw, 0, z0 + i);            // right, bottom→top
+        i -= rh;
+        if (i < rw) return new IntVec3(x0 + rw - i, 0, z0 + rh);       // top, right→left
+        i -= rw;
+        return new IntVec3(x0, 0, z0 + rh - i);                         // left, top→bottom
     }
 
     // ---------------- Old corpse cleanup ----------------
