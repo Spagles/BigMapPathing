@@ -142,8 +142,13 @@ public static class Patches
                 prefix: new HarmonyMethod(typeof(FastIce), nameof(FastIce.Tick_Prefix)));
         });
 
+        // ---- v0.12: colony + UI ----
+        Try("ReservationManager (fast reservation checks)", () => ReservationIndex.Apply(harmony));
+        ColonyFast.Apply(harmony, Try);
+        Try("Text.CalcSize/CalcHeight (UI text cache)", () => TextCache.Apply(harmony));
+
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.11.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.12.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

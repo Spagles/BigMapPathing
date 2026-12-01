@@ -40,6 +40,13 @@ public class BigMapPathingSettings : ModSettings
     public int ultrafastMultiplier = 15;
     public bool deepOthers = false;
     public bool deepColonyAnimals = false;
+    public bool fastReservations = true;
+    public bool fastRegionMoves = true;
+    public bool fastBeauty = true;
+    public bool fastStorageCells = true;
+    public bool fastMood = true;
+    public bool fastWorkScans = true;
+    public bool guiTextCache = true;
 
     // Profiling
     public bool writeStats = true;
@@ -66,6 +73,13 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref ultrafastMultiplier, "ultrafastMultiplier", 15);
         Scribe_Values.Look(ref deepOthers, "deepOthers", false);
         Scribe_Values.Look(ref deepColonyAnimals, "deepColonyAnimals", false);
+        Scribe_Values.Look(ref fastReservations, "fastReservations", true);
+        Scribe_Values.Look(ref fastRegionMoves, "fastRegionMoves", true);
+        Scribe_Values.Look(ref fastBeauty, "fastBeauty", true);
+        Scribe_Values.Look(ref fastStorageCells, "fastStorageCells", true);
+        Scribe_Values.Look(ref fastMood, "fastMood", true);
+        Scribe_Values.Look(ref fastWorkScans, "fastWorkScans", true);
+        Scribe_Values.Look(ref guiTextCache, "guiTextCache", true);
         Scribe_Values.Look(ref profileWorld, "profileWorld", true);
         Scribe_Values.Look(ref profileFrame, "profileFrame", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
@@ -160,6 +174,22 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Freezing: only visit water and cells near ice", ref s.freezeWaterOnly,
             "Odyssey's freezing/melting checks temperature and room for ~600 random cells per tick on a 1000x1000 map. Only water, freezable terrain, ice and cells within 3 of ice can ever change, so only those are visited (same order), from a candidate list refreshed every ~250 ticks.");
 
+        Header(l, "Colony (ideas from Overclock and WOWGAG)");
+        l.CheckboxLabeled("Fast reservation checks", ref s.fastReservations,
+            "\"Is this reserved?\" is asked many times per tick and vanilla scans every reservation on the map each time. Unreserved targets (almost all of them) are answered from a set instead. Identical results.");
+        l.CheckboxLabeled("Fast pawn steps between regions", ref s.fastRegionMoves,
+            "Vanilla takes a pawn out of every region list and puts it back on every step, even when it stays in the same regions. Only real changes are applied. Same membership.");
+        l.CheckboxLabeled("Beauty cell cache", ref s.fastBeauty,
+            "Beauty re-adds the beauty of ~250 cells around a pawn each update. Each cell's value is remembered until something in it changes (things, stacks, terrain), roofs or rooms change, or 500 ticks pass.");
+        l.CheckboxLabeled("Skip full storage cells when hauling", ref s.fastStorageCells,
+            "Cells that can't take any item at all (full stacks at max items, or blocked) are remembered until something in them changes or 250 ticks pass, so hauling searches don't re-check them one by one.");
+        l.CheckboxLabeled("Fast mood thought update", ref s.fastMood,
+            "Situational mood thoughts were matched by rescanning the pawn's thought list for every possible thought. A set lookup is used instead. Identical result.");
+        l.CheckboxLabeled("Map-wide work search: check the job before the path", ref s.fastWorkScans,
+            "When a nearby search for work finds nothing, vanilla scans the whole map and checks whether each candidate is reachable before whether it's even a valid job. Valid-job is checked first, so only real candidates pay for the reachability check. Same result.");
+        l.CheckboxLabeled("UI: cache text measurement", ref s.guiTextCache,
+            "Windows and labels measure the same text every frame. Sizes are remembered per font, size, wrapping, text and width. Nothing on screen changes; smoother UI, especially in big lists.");
+
         Header(l, "Game speed");
         s.superfastMultiplier = IntSlider(l, $"Speed 3 (superfast): {s.superfastMultiplier}x = {s.superfastMultiplier * 60} TPS target, {s.superfastMultiplier * 120} when nothing is happening (vanilla 6x)", s.superfastMultiplier, 6, 30,
             "The game never ticks faster than the speed setting. Once your colony simulates faster than that, the spare time is spent drawing extra frames. Raise this to let it run faster. Check speed.csv: if simBusyPct is well below 100, you're held back by this cap.");
@@ -236,6 +266,7 @@ public class BigMapPathingMod : Mod
         l.Label("Patches: " + Patches.Status);
         l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Reservations answered without scanning: {ReservationIndex.FastAnswers:N0}. Region moves skipped: {ColonyFast.RegionMovesSkipped:N0}. Beauty cells cached/computed: {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}. Full storage cells skipped: {ColonyFast.StoreHits:N0}. Work candidates rejected before path check: {ColonyFast.WorkPrechecksRejected:N0}. Text sizes cached/measured: {TextCache.Hits:N0}/{TextCache.Misses:N0}");
         l.Label($"Fast ice: {FastIce.Ticks:N0} ticks, {FastIce.Visits:N0} cells visited");
         l.Label($"Fast gas grid: {(FastGas.Owner.Length > 0 ? "handled by " + FastGas.Owner + ", " : "")}{FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
         l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");

@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// v0.12 GUI (WOWGAG idea): Text.CalcSize / Text.CalcHeight strip rich-text tags (a new string each
+/// time) and run the font's text layout on every call, and the UI asks for the same labels' sizes
+/// every frame. Results are remembered per (font style, font size, word wrap, text, width).
+/// Measuring the same text with the same style always gives the same size, so nothing on screen changes.
+/// </summary>
+public static class TextCache
+{
+    private readonly struct Key : IEquatable<Key>
+    {
+        private readonly GUIStyle style; private readonly Font? font; private readonly int size; private readonly bool wrap;
+        private readonly string text; private readonly float width;
+        public Key(GUIStyle style, string text, float width)
+        {
+            this.style = style; font = style.font; size = style.fontSize; wrap = style.wordWrap; this.text = text; this.width = width;
+        }
+        public bool Equals(Key o) => ReferenceEquals(style, o.style) && ReferenceEquals(font, o.font) && size == o.size && wrap == o.wrap && width == o.width && string.Equals(text, o.text);
+        public override bool Equals(object? o) => o is Key k && Equals(k);
+        public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style), size, wrap, width, text);
+    }
+
+    private const int MaxEntries = 40000;
+    private static readonly Dictionary<Key, Vector2> sizes = new();
+    private static readonly Dictionary<Key, float> heights = new();
+    public static long Hits, Misses;
+
+    public static void Apply(Harmony h)
+    {
+        h.Patch(AccessTools.Method(typeof(Text), nameof(Text.CalcSize), new[] { typeof(string) }),
+            prefix: new HarmonyMethod(typeof(TextCache), nameof(CalcSize_Prefix)),
+            postfix: new HarmonyMethod(typeof(TextCache), nameof(CalcSize_Postfix)));
+        h.Patch(AccessTools.Method(typeof(Text), nameof(Text.CalcHeight), new[] { typeof(string), typeof(float) }),
+            prefix: new HarmonyMethod(typeof(TextCache), nameof(CalcHeight_Prefix)),
+            postfix: new HarmonyMethod(typeof(TextCache), nameof(CalcHeight_Postfix)));
+    }
+
+    public static bool CalcSize_Prefix(string text, ref Vector2 __result, out bool __state, bool __runOriginal)
+    {
+        __state = false;
+        if (!__runOriginal) return false;
+        if (!BigMapPathingMod.Settings.guiTextCache || text == null) return true;
+        if (sizes.TryGetValue(new Key(Text.CurFontStyle, text, -1f), out __result)) { Hits++; return false; }
+        __state = true; Misses++;
+        return true;
+    }
+
+    public static void CalcSize_Postfix(string text, Vector2 __result, bool __state)
+    {
+        if (!__state) return;
+        if (sizes.Count >= MaxEntries) sizes.Clear();
+        sizes[new Key(Text.CurFontStyle, text, -1f)] = __result;
+    }
+
+    public static bool CalcHeight_Prefix(string text, float width, ref float __result, out bool __state, bool __runOriginal)
+    {
+        __state = false;
+        if (!__runOriginal) return false;
+        if (!BigMapPathingMod.Settings.guiTextCache || text == null) return true;
+        if (heights.TryGetValue(new Key(Text.CurFontStyle, text, width), out __result)) { Hits++; return false; }
+        __state = true; Misses++;
+        return true;
+    }
+
+    public static void CalcHeight_Postfix(string text, float width, float __result, bool __state)
+    {
+        if (!__state) return;
+        if (heights.Count >= MaxEntries) heights.Clear();
+        heights[new Key(Text.CurFontStyle, text, width)] = __result;
+    }
+
+    public static void Clear() { sizes.Clear(); heights.Clear(); }
+}
