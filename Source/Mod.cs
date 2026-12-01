@@ -38,6 +38,7 @@ public class BigMapPathingSettings : ModSettings
     public bool aggressiveMothball = false;
     public int superfastMultiplier = 6;
     public int ultrafastMultiplier = 15;
+    public bool neverSlowDown = false;
     public bool deepOthers = false;
     public bool deepColonyAnimals = false;
     public bool fastReservations = true;
@@ -71,6 +72,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
         Scribe_Values.Look(ref superfastMultiplier, "superfastMultiplier", 6);
         Scribe_Values.Look(ref ultrafastMultiplier, "ultrafastMultiplier", 15);
+        Scribe_Values.Look(ref neverSlowDown, "neverSlowDown", false);
         Scribe_Values.Look(ref deepOthers, "deepOthers", false);
         Scribe_Values.Look(ref deepColonyAnimals, "deepColonyAnimals", false);
         Scribe_Values.Look(ref fastReservations, "fastReservations", true);
@@ -194,6 +196,8 @@ public class BigMapPathingMod : Mod
         s.superfastMultiplier = IntSlider(l, $"Speed 3 (superfast): {s.superfastMultiplier}x = {s.superfastMultiplier * 60} TPS target, {s.superfastMultiplier * 120} when nothing is happening (vanilla 6x)", s.superfastMultiplier, 6, 30,
             "The game never ticks faster than the speed setting. Once your colony simulates faster than that, the spare time is spent drawing extra frames. Raise this to let it run faster. Check speed.csv: if simBusyPct is well below 100, you're held back by this cap.");
         s.ultrafastMultiplier = IntSlider(l, $"Speed 4 (dev ultrafast): {s.ultrafastMultiplier}x = {s.ultrafastMultiplier * 60} TPS target (vanilla 15x)", s.ultrafastMultiplier, 15, 60);
+        l.CheckboxLabeled("Never slow down for events (raids, threats)", ref s.neverSlowDown,
+            "Vanilla drops the game to normal speed for a few seconds when a raid or other threat starts, and speed 3 runs at half its usual rate while anything is going on. With this on, the game keeps your chosen speed. The game's own \"pause on\" settings (automatic pausing in the game options) still apply; set those to your liking too.");
 
         Header(l, "Pathfinding");
         l.CheckboxLabeled("Speed-aware path search estimate (fixes long-trip stutters)", ref s.speedAwareHeuristic,

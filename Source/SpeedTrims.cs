@@ -32,6 +32,8 @@ public static class SpeedTrims
     {
         h.Patch(AccessTools.PropertyGetter(typeof(TickManager), nameof(TickManager.TickRateMultiplier)),
             postfix: new HarmonyMethod(typeof(SpeedTrims), nameof(Multiplier_Postfix)));
+        h.Patch(AccessTools.PropertyGetter(typeof(TimeSlower), nameof(TimeSlower.ForcedNormalSpeed)),
+            postfix: new HarmonyMethod(typeof(SpeedTrims), nameof(ForcedNormal_Postfix)));
         h.Patch(AccessTools.Method(typeof(TickManager), nameof(TickManager.DoSingleTick)),
             prefix: new HarmonyMethod(typeof(SpeedTrims), nameof(Tick_Prefix)) { priority = Priority.First },
             finalizer: new HarmonyMethod(typeof(SpeedTrims), nameof(Tick_Finalizer)) { priority = Priority.Last });
@@ -45,6 +47,7 @@ public static class SpeedTrims
         switch (__instance.CurTimeSpeed)
         {
             case TimeSpeed.Superfast:
+                if (__result == 6f && s.neverSlowDown) __result = 12f; // treat "something is happening" like a quiet moment
                 if (__result == 6f) __result = Math.Max(6, s.superfastMultiplier);
                 else if (__result == 12f) __result = Math.Max(12, s.superfastMultiplier * 2);
                 break;
@@ -52,6 +55,12 @@ public static class SpeedTrims
                 if (__result == 15f) __result = Math.Max(15, s.ultrafastMultiplier);
                 break;
         }
+    }
+
+    /// <summary>Vanilla drops to normal speed for a few seconds when a raid or other threat starts.</summary>
+    public static void ForcedNormal_Postfix(ref bool __result)
+    {
+        if (__result && BigMapPathingMod.Settings.neverSlowDown) __result = false;
     }
 
     public static void Tick_Prefix(out long __state) => __state = Stopwatch.GetTimestamp();
