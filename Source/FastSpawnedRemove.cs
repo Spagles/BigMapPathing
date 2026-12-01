@@ -48,8 +48,9 @@ public static class FastSpawnedRemove
     }
 
     // Harmony prefix on ThingOwner<Thing>.Remove(Thing). Runs after the profiler's timer prefix.
-    public static bool Prefix(ThingOwner __instance, Thing item, ref bool __result)
+    public static bool Prefix(ThingOwner __instance, Thing item, ref bool __result, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (!BigMapPathingMod.Settings.fastSpawnedRemove || innerListRef == null || notifyRemoved == null) return true;
         if (__instance is not ThingOwner<Thing> owner || __instance.GetType() != typeof(ThingOwner<Thing>)) return true;
         List<Thing> inner = innerListRef(owner);

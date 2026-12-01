@@ -116,8 +116,9 @@ public static class FastListRemove
     }
 
     // Harmony prefix for ListerThings.RemoveSwap (private static void RemoveSwap(List<Thing> list, Thing t)).
-    public static bool Prefix(List<Thing> list, Thing t)
+    public static bool Prefix(List<Thing> list, Thing t, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (!BigMapPathingMod.Settings.fastListRemove) return true;
         RemoveSwap(list, t);
         return false;

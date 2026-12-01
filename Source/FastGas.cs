@@ -32,6 +32,29 @@ public static class FastGas
     private static Action<GasGrid, IntVec3> diffuse = null!;
 
     public static long Ticks, Visits;
+    private static int stepAside = -1;
+    public static string Owner = "";
+
+    /// <summary>Overclock has the same exact optimization ("gasGridFast"); if it's active, use theirs.</summary>
+    private static bool StepAside()
+    {
+        if (stepAside >= 0) return stepAside == 1;
+        stepAside = 0;
+        try
+        {
+            var info = Harmony.GetPatchInfo(AccessTools.Method(typeof(GasGrid), nameof(GasGrid.Tick)));
+            if (info != null)
+                foreach (var p in info.Prefixes)
+                    if (p.owner != "gabri.bigmappathing" && p.owner.IndexOf("overclock", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        stepAside = 1;
+                        Owner = p.owner;
+                        Log.Message($"[BigMapPathing] Fast gas grid: {p.owner} already does the same exact optimization, so BigMapPathing's version is standing aside.");
+                    }
+        }
+        catch { }
+        return stepAside == 1;
+    }
 
     public static void Init()
     {
@@ -73,9 +96,10 @@ public static class FastGas
         if ((uint)index < (uint)s.scan.Area && densityRef(__instance)[index] != 0) s.scan.Mark(index);
     }
 
-    public static bool Tick_Prefix(GasGrid __instance)
+    public static bool Tick_Prefix(GasGrid __instance, bool __runOriginal)
     {
-        if (!BigMapPathingMod.Settings.fastGas) return true;
+        if (!__runOriginal) return false; // another mod already replaced this call
+        if (!BigMapPathingMod.Settings.fastGas || StepAside()) return true;
         var g = __instance;
         if (!g.CalculateGasEffects) return false;
         Map map = mapRef(g);

@@ -130,16 +130,17 @@ public static class Patches
         });
 
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.10.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.10.1 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.
     [System.ThreadStatic] private static int lastExpanded;
 
-    public static bool Execute_Prefix(ref PathFinderJob __instance, out long __state)
+    public static bool Execute_Prefix(ref PathFinderJob __instance, out long __state, bool __runOriginal)
     {
         __state = Stopwatch.GetTimestamp();
         lastExpanded = -1;
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (!BigMapPathingMod.Settings.fastReset)
         {
             return true; // run vanilla, still timed by the postfix

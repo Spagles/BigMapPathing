@@ -84,8 +84,9 @@ public static class WildlifeLod
     }
 
     // Harmony prefix on Pawn.Tick, runs before the profiler (priority 1000).
-    public static bool Prefix(Pawn __instance)
+    public static bool Prefix(Pawn __instance, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (!BigMapPathingMod.Settings.wildlifeLod) return true;
         Pawn p = __instance;
 

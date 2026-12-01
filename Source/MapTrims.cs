@@ -30,8 +30,9 @@ public static class MapTrims
         plantMaterials = AccessTools.Field(typeof(WindManager), "plantMaterials").GetValue(null) as List<Material>;
     }
 
-    public static bool Wind_Prefix(WindManager __instance)
+    public static bool Wind_Prefix(WindManager __instance, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         int n = BigMapPathingMod.Settings.windInterval;
         if (n <= 1 || windMapRef == null) return true;
         Map map = windMapRef(__instance);
@@ -62,8 +63,9 @@ public static class MapTrims
         tryDoDeteriorate = AccessTools.MethodDelegate<Action<SteadyEnvironmentEffects, Thing, bool, bool, TerrainDef>>(AccessTools.Method(typeof(SteadyEnvironmentEffects), "TryDoDeteriorate"));
     }
 
-    public static bool Steady_Prefix(SteadyEnvironmentEffects __instance)
+    public static bool Steady_Prefix(SteadyEnvironmentEffects __instance, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         int k = BigMapPathingMod.Settings.groundWeatherFactor;
         if (k <= 1 || steadyMapRef == null) return true;
         Map map = steadyMapRef(__instance);
@@ -97,8 +99,9 @@ public static class MapTrims
     }
 
     // Item deterioration outdoors is a per-visit chance: roll it k times.
-    public static bool Deteriorate_Prefix(SteadyEnvironmentEffects __instance, Thing t, bool roofed, bool roomUsesOutdoorTemperature, TerrainDef terrain)
+    public static bool Deteriorate_Prefix(SteadyEnvironmentEffects __instance, Thing t, bool roofed, bool roomUsesOutdoorTemperature, TerrainDef terrain, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (groundScale <= 1 || inDeteriorateRepeat || tryDoDeteriorate == null) return true;
         inDeteriorateRepeat = true;
         try
@@ -136,8 +139,9 @@ public static class MapTrims
 
     // Vanilla checks temperature and room for every visited cell. Freezing needs water; melting
     // needs ice within 2.9 cells. Dry land with no temp terrain nearby can never do either.
-    public static bool Freeze_Prefix(FreezeManager __instance, IntVec3 c)
+    public static bool Freeze_Prefix(FreezeManager __instance, IntVec3 c, bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         if (!BigMapPathingMod.Settings.freezeWaterOnly || freezeMapRef == null) return true;
         Map map = freezeMapRef(__instance);
         if (map == null) return true;
@@ -155,8 +159,9 @@ public static class MapTrims
     }
 
     // ---------------- Fish shadows ----------------
-    public static bool Fish_Prefix()
+    public static bool Fish_Prefix(bool __runOriginal)
     {
+        if (!__runOriginal) return false; // another mod already replaced this call
         return !BigMapPathingMod.Settings.fewerFishShadows || Find.TickManager.TicksGame % 4 == 0;
     }
 }
