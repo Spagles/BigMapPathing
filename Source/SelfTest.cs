@@ -48,6 +48,7 @@ public static class SelfTest
         T("Ice candidates", () => Ice(map, r));
         T("Text cache", () => TextSizes(r));
         T("Edge-first plants", () => Plants(map, r));
+        T("Reachable cell near a spot", () => NearCells(map, rng, r));
         T("Counters", () => Counters(r));
         return Finish(r);
 
@@ -309,11 +310,19 @@ public static class SelfTest
         r.Info("Plants now", $"wild plants on {(midCells == 0 ? 0 : midPlants * 100.0 / midCells):F1}% of middle cells vs {(outerCells == 0 ? 0 : outerPlants * 100.0 / outerCells):F1}% of the outer edge band; thinning: {WorldTrims.ThinStatus}");
     }
 
+    private static void NearCells(Map map, System.Random rng, Report r)
+    {
+        Pawn? pawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
+        if (pawn == null) { r.Info("near cell", "no colonist to test with"); return; }
+        var (same, tested, invalid) = NearCellFast.Compare(map, pawn, rng);
+        r.Check("Reachable cell near a spot", same == tested && invalid == 0, $"{same}/{tested} spots found/not found same as vanilla, {invalid} invalid results");
+    }
+
     private static void Counters(Report r)
     {
         r.Info("Counters", $"wildlife light ticks {WildlifeLod.LightTicks + WildlifeLod.LightTicksMoving:N0}, path searches {Stats.LifetimeSearches:N0} (fast {Stats.LifetimeFast:N0}), " +
             $"reservations answered fast {ReservationIndex.FastAnswers:N0}, region moves skipped {ColonyFast.RegionMovesSkipped:N0}, beauty cached {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}, " +
             $"full storage cells skipped {ColonyFast.StoreHits:N0}, work candidates rejected early {ColonyFast.WorkPrechecksRejected:N0}, text cached {TextCache.Hits:N0}/{TextCache.Misses:N0}, " +
-            $"gas ticks {FastGas.Ticks:N0}, ice ticks {FastIce.Ticks:N0}, plants thinned {WorldTrims.PlantsThinned:N0}, corpses removed {WorldTrims.CorpsesRemoved:N0}, spawned removals {FastSpawnedRemove.FastRemovals:N0}");
+            $"gas ticks {FastGas.Ticks:N0}, ice ticks {FastIce.Ticks:N0}, plants thinned {WorldTrims.PlantsThinned:N0}, corpses removed {WorldTrims.CorpsesRemoved:N0}, spawned removals {FastSpawnedRemove.FastRemovals:N0}, near-cell searches {NearCellFast.FastCalls:N0}");
     }
 }

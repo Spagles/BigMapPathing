@@ -158,8 +158,10 @@ public static class Patches
             harmony.Patch(AccessTools.Method(typeof(RimWorld.ListerHaulables), nameof(RimWorld.ListerHaulables.ListerHaulablesTick)),
                 prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Haulables_Prefix))));
 
+        Try("CellFinder.TryFindRandomReachableCellNearPosition (swarm stragglers)", () => NearCellFast.Apply(harmony));
+
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.17.1 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.18.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

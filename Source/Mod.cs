@@ -44,6 +44,7 @@ public class BigMapPathingSettings : ModSettings
     public bool deepColonyAnimals = false;
     public bool fastReservations = true;
     public bool fastRegionMoves = true;
+    public bool fastNearCellSearch = true;
     public bool fastBeauty = true;
     public bool fastStorageCells = true;
     public bool fastMood = true;
@@ -84,6 +85,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref deepColonyAnimals, "deepColonyAnimals", false);
         Scribe_Values.Look(ref fastReservations, "fastReservations", true);
         Scribe_Values.Look(ref fastRegionMoves, "fastRegionMoves", true);
+        Scribe_Values.Look(ref fastNearCellSearch, "fastNearCellSearch", true);
         Scribe_Values.Look(ref fastBeauty, "fastBeauty", true);
         Scribe_Values.Look(ref fastStorageCells, "fastStorageCells", true);
         Scribe_Values.Look(ref fastMood, "fastMood", true);
@@ -159,6 +161,7 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] World profiler / mothballing failed (other fixes still active): {e}"); }
         FastSearch.SpeedAware = Settings.speedAwareHeuristic;
         FastSearch.TerrainAware = Settings.terrainAwareHeuristic;
+        NearCellFast.Enabled = Settings.fastNearCellSearch;
     }
 
     public override string SettingsCategory() => "Big Map Pathing";
@@ -236,6 +239,9 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Terrain-aware path search estimate (fixes winter / snow stutters)", ref s.terrainAwareHeuristic,
             "Snow, mud, marsh and rubble make every step cost more than the search expects, so long searches flood the whole map again: in winter a trader caravan leaving a 1000x1000 map took ~190 ms per member, every second or two. With this on, the search samples the ground along the straight line to the goal and allows for it. Only visitors, raiders and animals use it; colonists keep vanilla's estimate, so their paths stay the cheapest.");
         FastSearch.TerrainAware = s.terrainAwareHeuristic;
+        l.CheckboxLabeled("Fast \"reachable cell near a spot\" search (fixes shambler swarm lag)", ref s.fastNearCellSearch,
+            "When the game wants a random reachable cell near a spot, vanilla walks every region of the map before picking one nearby. Shambler and other entity swarms do this every tick to pull stragglers back to the group, which cost ~1.5 ms per tick on a 1000x1000 map. With this on, only the regions around the spot are looked at, and the game's own reachability check confirms the pawn can get there.");
+        NearCellFast.Enabled = s.fastNearCellSearch;
 
         Header(l, "Wildlife level of detail");
         l.CheckboxLabeled("Wildlife LOD (off-screen calm, healthy wild animals get light updates)", ref s.wildlifeLod,
