@@ -149,9 +149,12 @@ public static class Patches
         ColonyFast.Apply(harmony, Try);
         Try("Text.CalcSize/CalcHeight (UI text cache)", () => TextCache.Apply(harmony));
         Try("JobGiver_Work (work search memory)", () => WorkSkip.Apply(harmony));
+        Try("ListerHaulables.ListerHaulablesTick (stored item re-check)", () =>
+            harmony.Patch(AccessTools.Method(typeof(RimWorld.ListerHaulables), nameof(RimWorld.ListerHaulables.ListerHaulablesTick)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Haulables_Prefix))));
 
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.14.2 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.15.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

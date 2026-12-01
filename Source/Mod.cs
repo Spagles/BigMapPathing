@@ -60,6 +60,8 @@ public class BigMapPathingSettings : ModSettings
     public int settingsVersion = 0;
     public bool profileWorld = false;
     public bool profileFrame = false;
+    public bool profileCombat = false;
+    public int haulRecheckInterval = 4;
 
     public override void ExposeData()
     {
@@ -87,6 +89,8 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref workSkipTicks, "workSkipTicks", 600);
         Scribe_Values.Look(ref profileWorld, "profileWorld", false);
         Scribe_Values.Look(ref profileFrame, "profileFrame", false);
+        Scribe_Values.Look(ref profileCombat, "profileCombat", false);
+        Scribe_Values.Look(ref haulRecheckInterval, "haulRecheckInterval", 4);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
         Scribe_Values.Look(ref lodMoving, "lodMoving", true);
@@ -143,6 +147,8 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
         if (Settings.profileFrame) try { MapProfiler.ApplyFrame(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Frame profiler failed (fixes still active): {e}"); }
+        if (Settings.profileCombat) try { CombatProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Combat profiler failed (fixes still active): {e}"); }
         try { SpeedTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Game speed patches failed (other fixes still active): {e}"); }
         try { WorldPawnTrims.Apply(harmony); }
@@ -204,6 +210,8 @@ public class BigMapPathingMod : Mod
             "When a nearby search for work finds nothing, vanilla scans the whole map and checks whether each candidate is reachable before whether it's even a valid job. Valid-job is checked first, so only real candidates pay for the reachability check. Same result.");
         s.workSkipTicks = IntSlider(l, s.workSkipTicks == 0 ? "Work search memory: off" : $"Work search memory: skip work types a colonist just found nothing for, for {s.workSkipTicks} ticks (~{s.workSkipTicks / 2500f * 60f:F0} game minutes)", s.workSkipTicks, 0, 2500,
             "One colonist work search costs ~4 ms on a 1000x1000 map: about 50 kinds of work each search the map, and most find nothing. Kinds that just found nothing are skipped in that colonist's next searches for this long. Firefighting, doctoring and patient care are never skipped, and placing designations, blueprints or bills resets the memory so new orders are picked up at once. 0 = off.");
+        s.haulRecheckInterval = IntSlider(l, s.haulRecheckInterval <= 1 ? "Stored items: re-check for better storage every tick (vanilla)" : $"Stored items: re-check for better storage every {s.haulRecheckInterval} ticks", s.haulRecheckInterval, 1, 15,
+            "Every tick the game re-checks 4 stockpile cells and 4 storage buildings: for each item there, it searches all your storage for a better place (~0.11 ms per tick measured). This only matters when a better spot opens up for an item that's already stored; new, dropped, unforbidden or haul-designated items are still noticed immediately. 1 = vanilla.");
         l.CheckboxLabeled("UI: cache text measurement", ref s.guiTextCache,
             "Windows and labels measure the same text every frame. Sizes are remembered per font, size, wrapping, text and width. Nothing on screen changes; smoother UI, especially in big lists.");
 
@@ -280,6 +288,7 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Profile stat lookups (profile_stats.csv, small overhead)", ref s.profileStats);
         l.CheckboxLabeled("Profile world ticks + world pawn census (profile_world.csv, world_pawns.csv)", ref s.profileWorld);
         l.CheckboxLabeled("Profile per-frame map update incl. lighting (profile_frame.csv)", ref s.profileFrame);
+        l.CheckboxLabeled("Profile turrets and combat (profile_combat.csv)", ref s.profileCombat);
         l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on; times colonists only)", ref s.profileDetail);
 
         Header(l, "Self-test");

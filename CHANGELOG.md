@@ -2,6 +2,7 @@
 
 All versions were tested on a 1000×1000 map in RimWorld 1.7 beta (Waylith) with ~96 mods.
 
+- **v0.15.0** — Stored items re-checked for better storage every 4 ticks instead of every tick (setting, 1 = vanilla); turret and combat profiler (off by default).
 - **v0.14.2** — All profiling and stats files off by default (switched off once for existing installs).
 - **v0.14.1** — Profilers that are turned off are not installed at all.
 - **v0.14.0** — Work search memory: colonists skip work types they just found nothing for (default 600 ticks); firefighting, doctoring and patient care never skipped; designations, blueprints and bills reset it.

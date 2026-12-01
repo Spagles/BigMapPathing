@@ -18,6 +18,14 @@ namespace BigMapPathing;
 /// </summary>
 public static class MapTrims
 {
+    // v0.15: ListerHaulables' rolling "is this stored item in its best storage?" re-check, every N ticks.
+    public static bool Haulables_Prefix(bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        int n = BigMapPathingMod.Settings.haulRecheckInterval;
+        return n <= 1 || Find.TickManager.TicksGame % n == 0;
+    }
+
     // ---------------- Wind ----------------
     private static AccessTools.FieldRef<WindManager, Map>? windMapRef;
     private static AccessTools.FieldRef<WindManager, float>? swayHeadRef;
