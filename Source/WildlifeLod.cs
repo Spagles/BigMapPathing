@@ -13,6 +13,8 @@ namespace BigMapPathing;
 /// A wild animal is "dormant" when it is: spawned, alive, not downed, factionless, an animal,
 /// off-screen, not selected, not moving, in a plain Stance_Mobile (not attacking, stunned or
 /// staggered), completely healthy (no hediffs), not in a mental state, not burning, not flying.
+/// With "walking animals too" on, moving animals also qualify; their light ticks additionally run
+/// the path follower every tick, so movement is exactly vanilla.
 ///
 /// Dormant animals get a full Tick() once every N ticks. On the other ticks they get a
 /// "light tick": the job tracker still ticks (so the current job/toil runs exactly as vanilla:
@@ -25,8 +27,8 @@ namespace BigMapPathing;
 /// </summary>
 public static class WildlifeLod
 {
-    public static long LightTicks, FullTicks;
-    public static Profiler.Slot? SlotLight;
+    public static long LightTicks, LightTicksMoving, FullTicks;
+    public static Profiler.Slot? SlotLight, SlotLightMoving;
 
     // Why animals were not dormant (diagnostics, counted only for wild animals).
     public enum Reject { OnScreen, Moving, Stance, Hurt, MentalState, Selected, NotSpawnedOrDowned, Flying, Burning }
@@ -49,15 +51,21 @@ public static class WildlifeLod
     }
 
     /// <summary>Returns null if dormant, otherwise why not. Non-wild-animals return NotSpawnedOrDowned without counting.</summary>
-    private static Reject? Check(Pawn p, out bool isWildAnimal)
+    private static Reject? Check(Pawn p, out bool isWildAnimal, out bool moving)
     {
         isWildAnimal = false;
+        moving = false;
         if (p.Faction != null) return Reject.NotSpawnedOrDowned;
         var race = p.RaceProps;
         if (race == null || !race.Animal) return Reject.NotSpawnedOrDowned;
         isWildAnimal = true;
         if (!p.Spawned || p.Dead || p.Downed) return Reject.NotSpawnedOrDowned;
-        if (p.pather == null || p.pather.Moving) return Reject.Moving;
+        if (p.pather == null) return Reject.Moving;
+        if (p.pather.Moving)
+        {
+            if (!BigMapPathingMod.Settings.lodMoving) return Reject.Moving;
+            moving = true;
+        }
         var stances = p.stances;
         if (stances == null || stances.curStance == null || stances.curStance.GetType() != typeof(Stance_Mobile)
             || stances.stunner.Stunned || stances.stagger.Staggered) return Reject.Stance;
@@ -77,8 +85,8 @@ public static class WildlifeLod
         Pawn p = __instance;
 
         Reject? reject;
-        bool wild;
-        try { reject = Check(p, out wild); }
+        bool wild, moving;
+        try { reject = Check(p, out wild, out moving); }
         catch { return true; }
 
         if (reject != null)
@@ -103,6 +111,7 @@ public static class WildlifeLod
         try
         {
             if (p.IsHashIntervalTick(250)) p.TickRare();
+            if (moving) p.pather.PatherTick(); // walking stays exact: movement still advances every tick
             p.jobs?.JobTrackerTick();
             if (p.Spawned) BloodRainUtility.BloodRainTick(p);
         }
@@ -110,8 +119,16 @@ public static class WildlifeLod
         {
             Log.ErrorOnce($"[BigMapPathing] Wildlife LOD light tick failed for {p}: {e}", p.thingIDNumber ^ 0x51D);
         }
-        LightTicks++;
-        if (SlotLight != null) Profiler.Record(SlotLight, 0);
+        if (moving)
+        {
+            LightTicksMoving++;
+            if (SlotLightMoving != null) Profiler.Record(SlotLightMoving, 0);
+        }
+        else
+        {
+            LightTicks++;
+            if (SlotLight != null) Profiler.Record(SlotLight, 0);
+        }
         return false;
     }
 }

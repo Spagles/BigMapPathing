@@ -96,6 +96,7 @@ public static class Stats
         }
 
         Profiler.FlushAll(gameTick);
+        StatProfiler.Flush(gameTick);
 
         if (!BigMapPathingMod.Settings.writeStats)
         {

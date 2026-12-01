@@ -15,6 +15,9 @@ public class BigMapPathingSettings : ModSettings
     public bool fastSpawnedSearch = true;
     public bool wildlifeLod = true;
     public int lodInterval = 4;
+    public bool lodMoving = true;
+    public bool profileMap = true;
+    public bool profileStats = true;
     public bool profileDetail = false;
 
     public override void ExposeData()
@@ -28,6 +31,9 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
+        Scribe_Values.Look(ref lodMoving, "lodMoving", true);
+        Scribe_Values.Look(ref profileMap, "profileMap", true);
+        Scribe_Values.Look(ref profileStats, "profileStats", true);
         Scribe_Values.Look(ref profileDetail, "profileDetail", false);
     }
 }
@@ -44,6 +50,10 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pathfinding patches failed: {e}"); }
         try { PlantProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Plant profiler failed (fixes still active): {e}"); }
+        try { MapProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Map profiler failed (fixes still active): {e}"); }
+        try { StatProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Stat profiler failed (fixes still active): {e}"); }
         try { PawnProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
     }
@@ -68,8 +78,11 @@ public class BigMapPathingMod : Mod
             "Healthy, calm, still, off-screen wild animals get their full per-tick update once every N ticks. " +
             "On the other ticks their current job still runs exactly as vanilla; only movement, combat, health, effects and sounds are skipped (none of which apply to them). " +
             "Anything that happens to them makes them update normally again immediately. Needs, fleeing and other slower checks are not affected.");
+        l.CheckboxLabeled("  Include walking animals (movement still updates every tick)", ref Settings.lodMoving);
         l.Label($"  Wildlife LOD interval: every {Settings.lodInterval} ticks");
         Settings.lodInterval = (int)System.Math.Round(l.Slider(Settings.lodInterval, 2f, 10f));
+        l.CheckboxLabeled("Profile map systems (writes BigMapPathing/profile_map.csv, cheap)", ref Settings.profileMap);
+        l.CheckboxLabeled("Profile stat lookups (writes BigMapPathing/profile_stats.csv, small overhead)", ref Settings.profileStats);
         l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref Settings.profileDetail);
         l.CheckboxLabeled("Write stats to BigMapPathing/stats.csv every 5 seconds", ref Settings.writeStats);
         l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/profile_plants.csv, small overhead)", ref Settings.profilePlants);
@@ -79,7 +92,7 @@ public class BigMapPathingMod : Mod
         l.Label("Plant profiler: " + PlantProfiler.Status);
         l.Label("Pawn profiler: " + PawnProfiler.Status);
         l.Label("Stats file: " + Stats.FilePath);
-        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks, {WildlifeLod.FullTicks:N0} full ticks for dormant animals");
+        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full ticks");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}");
         l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
         l.Label($"Searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
