@@ -96,6 +96,22 @@ public static class FastGas
         if ((uint)index < (uint)s.scan.Area && densityRef(__instance)[index] != 0) s.scan.Mark(index);
     }
 
+    /// <summary>Self-test: cells holding gas, and how many of them the bitset is missing.</summary>
+    public static (int gasCells, int missing, bool built) Coverage(Map map)
+    {
+        var g = map.gasGrid;
+        uint[] d = densityRef(g);
+        int gas = 0, missing = 0;
+        states.TryGetValue(g, out var st);
+        for (int i = 0; i < d.Length; i++)
+        {
+            if (d[i] == 0) continue;
+            gas++;
+            if (st != null) { int r = st.scan.Rank[i]; if ((st.scan.Bits[r >> 6] & (1UL << (r & 63))) == 0) missing++; }
+        }
+        return (gas, missing, st != null);
+    }
+
     public static bool Tick_Prefix(GasGrid __instance, bool __runOriginal)
     {
         if (!__runOriginal) return false; // another mod already replaced this call

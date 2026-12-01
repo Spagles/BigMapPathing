@@ -103,6 +103,25 @@ public static class FastIce
         return false;
     }
 
+    /// <summary>Self-test: water/freezable/ice cells, and how many are missing from the candidate set.</summary>
+    public static (int cells, int missing, bool built) Coverage(Map map)
+    {
+        var tm = map.tempTerrain;
+        if (tm == null || !states.TryGetValue(tm, out var st) || !st.built) return (0, 0, false);
+        int n = 0, missing = 0;
+        var ci = map.cellIndices;
+        for (int i = 0; i < st.scan.Area; i++)
+        {
+            IntVec3 c = ci.IndexToCell(i);
+            TerrainDef t = c.GetTerrain(map);
+            if (!(t.IsWater || t.canFreeze || map.terrainGrid.TempTerrainAt(c) != null)) continue;
+            n++;
+            int r = st.scan.Rank[i];
+            if ((st.scan.Bits[r >> 6] & (1UL << (r & 63))) == 0) missing++;
+        }
+        return (n, missing, true);
+    }
+
     private static State Ensure(TempTerrainManager tm, Map map, List<IntVec3> list)
     {
         if (states.TryGetValue(tm, out var s) && ReferenceEquals(s.list, list) && s.scan.Area == list.Count) return s;

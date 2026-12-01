@@ -109,7 +109,7 @@ public class BigMapPathingMod : Mod
 {
     public static BigMapPathingSettings Settings = null!;
     private static Vector2 scroll;
-    private static float viewHeight = 1600f;
+    private static float viewHeight = 3000f;
     private static string lastAction = "";
 
     public BigMapPathingMod(ModContentPack content) : base(content)
@@ -157,7 +157,7 @@ public class BigMapPathingMod : Mod
         var s = Settings;
         Rect view = new Rect(0f, 0f, inRect.width - 20f, viewHeight);
         Widgets.BeginScrollView(inRect, ref scroll, view);
-        var l = new Listing_Standard();
+        var l = new Listing_Standard { maxOneColumn = true }; // without this, rows past the view's height wrapped into an off-screen second column
         l.Begin(view);
 
         Header(l, "Exact optimizations (no gameplay change)");
@@ -261,6 +261,15 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Profile world ticks + world pawn census (profile_world.csv, world_pawns.csv)", ref s.profileWorld);
         l.CheckboxLabeled("Profile per-frame map update incl. lighting (profile_frame.csv)", ref s.profileFrame);
         l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref s.profileDetail);
+
+        Header(l, "Self-test");
+        if (Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null)
+        {
+            if (l.ButtonText("Run self-test now (checks every optimization against vanilla on this map, writes selftest.txt)"))
+                SelfTest.Run();
+        }
+        else l.Label("Load a save to run the self-test.");
+        if (SelfTest.LastSummary.Length > 0) l.Label(SelfTest.LastSummary);
 
         Header(l, "Status");
         l.Label("Patches: " + Patches.Status);
