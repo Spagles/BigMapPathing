@@ -12,7 +12,7 @@ public class BigMapPathingSettings : ModSettings
     public bool fastSpawnedRemove = true;
     public bool fastSpawnedSearch = true;
     public bool spawnedUnordered = true;
-    public int slowPathMs = 20;
+    public int slowPathMs = 0;
     public bool speedAwareHeuristic = true;
     public bool fastGas = true;
 
@@ -51,14 +51,15 @@ public class BigMapPathingSettings : ModSettings
     public int workSkipTicks = 600;
 
     // Profiling
-    public bool writeStats = true;
-    public bool profilePlants = true;
-    public bool profilePawns = true;
-    public bool profileMap = true;
-    public bool profileStats = true;
+    public bool writeStats = false;
+    public bool profilePlants = false;
+    public bool profilePawns = false;
+    public bool profileMap = false;
+    public bool profileStats = false;
     public bool profileDetail = false;
-    public bool profileWorld = true;
-    public bool profileFrame = true;
+    public int settingsVersion = 0;
+    public bool profileWorld = false;
+    public bool profileFrame = false;
 
     public override void ExposeData()
     {
@@ -67,7 +68,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastSpawnedRemove, "fastSpawnedRemove", true);
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
         Scribe_Values.Look(ref spawnedUnordered, "spawnedUnordered", true);
-        Scribe_Values.Look(ref slowPathMs, "slowPathMs", 20);
+        Scribe_Values.Look(ref slowPathMs, "slowPathMs", 0);
         Scribe_Values.Look(ref speedAwareHeuristic, "speedAwareHeuristic", true);
         Scribe_Values.Look(ref fastGas, "fastGas", true);
         Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
@@ -84,8 +85,8 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastWorkScans, "fastWorkScans", true);
         Scribe_Values.Look(ref guiTextCache, "guiTextCache", true);
         Scribe_Values.Look(ref workSkipTicks, "workSkipTicks", 600);
-        Scribe_Values.Look(ref profileWorld, "profileWorld", true);
-        Scribe_Values.Look(ref profileFrame, "profileFrame", true);
+        Scribe_Values.Look(ref profileWorld, "profileWorld", false);
+        Scribe_Values.Look(ref profileFrame, "profileFrame", false);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
         Scribe_Values.Look(ref lodMoving, "lodMoving", true);
@@ -100,12 +101,13 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref plantEdgeFirst, "plantEdgeFirst", true);
         Scribe_Values.Look(ref thinPerTick, "thinPerTick", 4);
         Scribe_Values.Look(ref corpseCleanupDays, "corpseCleanupDays", 0);
-        Scribe_Values.Look(ref writeStats, "writeStats", true);
-        Scribe_Values.Look(ref profilePlants, "profilePlants", true);
-        Scribe_Values.Look(ref profilePawns, "profilePawns", true);
-        Scribe_Values.Look(ref profileMap, "profileMap", true);
-        Scribe_Values.Look(ref profileStats, "profileStats", true);
+        Scribe_Values.Look(ref writeStats, "writeStats", false);
+        Scribe_Values.Look(ref profilePlants, "profilePlants", false);
+        Scribe_Values.Look(ref profilePawns, "profilePawns", false);
+        Scribe_Values.Look(ref profileMap, "profileMap", false);
+        Scribe_Values.Look(ref profileStats, "profileStats", false);
         Scribe_Values.Look(ref profileDetail, "profileDetail", false);
+        Scribe_Values.Look(ref settingsVersion, "settingsVersion", 0);
     }
 }
 
@@ -119,6 +121,15 @@ public class BigMapPathingMod : Mod
     public BigMapPathingMod(ModContentPack content) : base(content)
     {
         Settings = GetSettings<BigMapPathingSettings>();
+        if (Settings.settingsVersion < 2)
+        {
+            // v0.14.2: profiling is for testing; switch all of it off once for existing installs.
+            Settings.writeStats = Settings.profilePlants = Settings.profilePawns = Settings.profileMap = false;
+            Settings.profileStats = Settings.profileWorld = Settings.profileFrame = Settings.profileDetail = false;
+            Settings.slowPathMs = 0;
+            Settings.settingsVersion = 2;
+            WriteSettings();
+        }
         var harmony = new Harmony("gabri.bigmappathing");
         try { Patches.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Patches failed: {e}"); }
