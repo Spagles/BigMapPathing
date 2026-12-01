@@ -132,7 +132,7 @@ public static class WorldTrims
         return (hsh & 0xFFFFFF) / 16777216f;
     }
 
-    private sealed class ThinState { public int cursor; public int ring; public int lastCheckTick = -99999; public bool active; }
+    private sealed class ThinState { public int cursor; public int ring; public int lastCheckTick = -99999; public bool active; public int passRemoved; public int idleUntil; }
     private static readonly Dictionary<int, ThinState> thin = new();
     public static long PlantsThinned;
     public static string ThinStatus = "idle";
@@ -162,9 +162,15 @@ public static class WorldTrims
             st.active = desired > 0 && have > desired * 1.05f;
             ThinStatus = st.active ? $"thinning: {have:N0} plants, target ~{desired:N0}" : $"at target: {have:N0} plants, target ~{desired:N0}";
         }
+        if (s.plantEdgeFirst)
+        {
+            // Edge-first: clear plants that aren't allowed near the edge regardless of the map total
+            // (an evenly thinned map can be under target overall and still have a full edge).
+            if (now >= st.idleUntil) ThinEdgeFirst(map, st);
+            ThinStatus = now < st.idleUntil ? "edges clear, rechecking every ~40 s of game time" : $"clearing edges inward ({st.passRemoved:N0} removed this pass)";
+            return;
+        }
         if (!st.active) return;
-
-        if (s.plantEdgeFirst) { ThinEdgeFirst(map, st); return; }
 
         float removeChance = 1f - s.plantPct / 100f;
         int area = map.Area;
@@ -195,7 +201,7 @@ public static class WorldTrims
         int maxRing = (Math.Min(w, h) - 1) / 2;
         float r = CoreRadius(s.plantPct);
         int removed = 0, budget = s.thinPerTick;
-        for (int visited = 0; visited < 400 && removed < budget; visited++)
+        for (int visited = 0; visited < 1500 && removed < budget; visited++)
         {
             if (st.ring > maxRing) { st.ring = 0; st.cursor = 0; }
             int k = st.ring;
@@ -205,13 +211,20 @@ public static class WorldTrims
             if (st.cursor >= perimeter) { st.ring++; st.cursor = 0; continue; }
             IntVec3 c = RingCell(x0, z0, rw, rh, st.cursor++);
             float wt = WeightAtT(Ring(c, map), r);
-            if (wt >= 1f) { st.ring = 0; st.cursor = 0; break; }
+            if (wt >= 1f)
+            {
+                // Reached the full-density core: one pass done.
+                if (st.passRemoved == 0) st.idleUntil = Find.TickManager.TicksGame + 2500;
+                st.passRemoved = 0; st.ring = 0; st.cursor = 0;
+                break;
+            }
             Plant? plant = c.GetPlant(map);
             if (plant == null || !IsWildPlant(plant, map) || WildlifeLod.IsOnScreen(map, c)) continue;
             if (map.reservationManager.IsReservedByAnyoneOf(plant, Faction.OfPlayer) || map.designationManager.HasMapDesignationOn(plant)) continue;
             if (wt > 0f && CellKeep(c) < wt) continue;
             plant.Destroy(DestroyMode.Vanish);
             removed++;
+            st.passRemoved++;
         }
         PlantsThinned += removed;
         ThinRing = st.ring;

@@ -141,7 +141,7 @@ public static class SelfTest
         var touch = new List<Region>();
         var near = new List<Region>();
         int pawns = 0, missing = 0, extra = 0;
-        foreach (Pawn p in map.mapPawns.AllPawnsSpawned)
+        foreach (Pawn p in map.mapPawns.AllPawnsSpawned.ToList())
         {
             if (!ListerThings.EverListable(p.def, ListerThingsUse.Region)) continue;
             pawns++;
@@ -163,7 +163,7 @@ public static class SelfTest
         int n = 0, bad = 0; double maxDiff = 0;
         try
         {
-            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
+            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned.ToList())
             {
                 s.fastBeauty = true;
                 float a = BeautyUtility.AverageBeautyPerceptible(p.Position, map);
@@ -219,7 +219,7 @@ public static class SelfTest
         int n = 0, bad = 0;
         try
         {
-            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
+            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned.ToList())
             {
                 var h = p.needs?.mood?.thoughts?.situational;
                 if (h == null) continue;
