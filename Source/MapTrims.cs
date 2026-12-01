@@ -142,7 +142,7 @@ public static class MapTrims
     public static bool Freeze_Prefix(FreezeManager __instance, IntVec3 c, bool __runOriginal)
     {
         if (!__runOriginal) return false; // another mod already replaced this call
-        if (!BigMapPathingMod.Settings.freezeWaterOnly || freezeMapRef == null) return true;
+        if (FastIce.InSweep || !BigMapPathingMod.Settings.freezeWaterOnly || freezeMapRef == null) return true;
         Map map = freezeMapRef(__instance);
         if (map == null) return true;
         if (c.GetTerrain(map).IsWater) return true;

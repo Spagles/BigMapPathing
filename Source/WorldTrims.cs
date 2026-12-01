@@ -148,8 +148,27 @@ public static class WorldTrims
     }
 
     // ---------------- Deep wildlife LOD (slower TickInterval off-screen) ----------------
-    private static bool DeepEligible(Pawn p) =>
-        p.Faction == null && p.Spawned && p.RaceProps.Animal && !p.InMentalState && !p.Downed && !WildlifeLod.IsOnScreen(p);
+    private static bool DeepEligible(Pawn p)
+    {
+        if (!p.Spawned || p.InMentalState || p.Downed) return false;
+        var s = BigMapPathingMod.Settings;
+        var f = p.Faction;
+        if (f == null)
+        {
+            if (!p.RaceProps.Animal) return false;
+        }
+        else if (f.IsPlayer)
+        {
+            // Colony animals (opt-in). Never colonists, mechs or anything drafted.
+            if (!s.deepColonyAnimals || !p.RaceProps.Animal || p.Drafted) return false;
+        }
+        else
+        {
+            // Visitors, traders, allied/neutral factions (opt-in). Never anyone hostile to the player.
+            if (!s.deepOthers || f.HostileTo(Faction.OfPlayer) || p.IsPrisoner || p.HostFaction != null) return false;
+        }
+        return !WildlifeLod.IsOnScreen(p);
+    }
 
     // Pawn.UpdateRateTicks (animals: 15) decides how often TickInterval runs; MaxTickIntervalRate caps it (15).
     public static void UpdateRate_Postfix(Pawn __instance, ref int __result)

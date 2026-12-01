@@ -40,6 +40,18 @@ public static class PawnProfiler
         foreach (WildlifeLod.Reject r in System.Enum.GetValues(typeof(WildlifeLod.Reject)))
             WildlifeLod.RejectSlots[(int)r] = Profiler.Manual(s, 2, "LOD not applied (wild animal): " + r);
 
+        // v0.11: always-on timers for the systems other performance mods (Overclock, WOWGAG) speed up,
+        // to see which of those ideas would pay off on this save. Cheap: each is called a few times per tick.
+        All(1, "RegionListersUpdater", "DeregisterInRegions", "[idea] RegionListersUpdater.DeregisterInRegions (pawn moves)");
+        All(1, "RegionListersUpdater", "RegisterInRegions", "[idea] RegionListersUpdater.RegisterInRegions (pawn moves)");
+        All(1, "ReservationManager", "CanReserve", "[idea] ReservationManager.CanReserve");
+        All(1, "ReservationManager", "IsReservedByAnyoneOf", "[idea] ReservationManager.IsReservedByAnyoneOf");
+        All(1, "ReservationManager", "FirstRespectedReserver", "[idea] ReservationManager.FirstRespectedReserver");
+        All(1, "JobGiver_Work", "TryIssueJobPackage", "[idea] JobGiver_Work.TryIssueJobPackage (work search)");
+        All(1, "Need_Beauty", "CurrentInstantBeauty", "[idea] Need_Beauty.CurrentInstantBeauty");
+        All(1, "StoreUtility", "TryFindBestBetterStoreCellFor", "[idea] StoreUtility.TryFindBestBetterStoreCellFor (hauling)");
+        All(1, "SituationalThoughtHandler", "UpdateAllMoodThoughts", "[idea] SituationalThoughtHandler.UpdateAllMoodThoughts");
+
         if (!BigMapPathingMod.Settings.profileDetail)
         {
             Profiler.Finish(s);

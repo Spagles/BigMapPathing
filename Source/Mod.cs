@@ -35,6 +35,10 @@ public class BigMapPathingSettings : ModSettings
     public int thinPerTick = 4;
     public int corpseCleanupDays = 0;
     public bool aggressiveMothball = false;
+    public int superfastMultiplier = 6;
+    public int ultrafastMultiplier = 15;
+    public bool deepOthers = false;
+    public bool deepColonyAnimals = false;
 
     // Profiling
     public bool writeStats = true;
@@ -57,6 +61,10 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref speedAwareHeuristic, "speedAwareHeuristic", true);
         Scribe_Values.Look(ref fastGas, "fastGas", true);
         Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
+        Scribe_Values.Look(ref superfastMultiplier, "superfastMultiplier", 6);
+        Scribe_Values.Look(ref ultrafastMultiplier, "ultrafastMultiplier", 15);
+        Scribe_Values.Look(ref deepOthers, "deepOthers", false);
+        Scribe_Values.Look(ref deepColonyAnimals, "deepColonyAnimals", false);
         Scribe_Values.Look(ref profileWorld, "profileWorld", true);
         Scribe_Values.Look(ref profileFrame, "profileFrame", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
@@ -104,6 +112,8 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
         try { MapProfiler.ApplyFrame(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Frame profiler failed (fixes still active): {e}"); }
+        try { SpeedTrims.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Game speed patches failed (other fixes still active): {e}"); }
         try { WorldPawnTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] World profiler / mothballing failed (other fixes still active): {e}"); }
         FastSearch.SpeedAware = Settings.speedAwareHeuristic;
@@ -145,8 +155,13 @@ public class BigMapPathingMod : Mod
             "Removing anything from the map also removes it from the map's list of every spawned thing, shifting the rest of a ~300k list. With this on it swaps the last entry into the hole instead (like the game's other thing lists already do), found through a position index. Only the order of that internal list changes.");
         l.CheckboxLabeled("Fast gas grid", ref s.fastGas,
             "While any gas exists (one rotting corpse's stink is enough), vanilla visits ~47,000 cells per tick on a 1000x1000 map to spread and fade it (~1 ms per tick). Only cells that actually hold gas are visited instead, in the same order. Identical gas and random numbers.");
-        l.CheckboxLabeled("Freezing: skip dry land that can't touch water or ice", ref s.freezeWaterOnly,
-            "Odyssey's freezing/melting checks temperature for ~600 cells per tick on a 1000x1000 map. Dry land with no ice within 3 cells can never freeze or melt anything, so it's skipped.");
+        l.CheckboxLabeled("Freezing: only visit water and cells near ice", ref s.freezeWaterOnly,
+            "Odyssey's freezing/melting checks temperature and room for ~600 random cells per tick on a 1000x1000 map. Only water, freezable terrain, ice and cells within 3 of ice can ever change, so only those are visited (same order), from a candidate list refreshed every ~250 ticks.");
+
+        Header(l, "Game speed");
+        s.superfastMultiplier = IntSlider(l, $"Speed 3 (superfast): {s.superfastMultiplier}x = {s.superfastMultiplier * 60} TPS target, {s.superfastMultiplier * 120} when nothing is happening (vanilla 6x)", s.superfastMultiplier, 6, 30,
+            "The game never ticks faster than the speed setting. Once your colony simulates faster than that, the spare time is spent drawing extra frames. Raise this to let it run faster. Check speed.csv: if simBusyPct is well below 100, you're held back by this cap.");
+        s.ultrafastMultiplier = IntSlider(l, $"Speed 4 (dev ultrafast): {s.ultrafastMultiplier}x = {s.ultrafastMultiplier * 60} TPS target (vanilla 15x)", s.ultrafastMultiplier, 15, 60);
 
         Header(l, "Pathfinding");
         l.CheckboxLabeled("Speed-aware path search estimate (fixes long-trip stutters)", ref s.speedAwareHeuristic,
@@ -160,6 +175,10 @@ public class BigMapPathingMod : Mod
         s.lodInterval = IntSlider(l, $"  Full update every {s.lodInterval} ticks", s.lodInterval, 2, 10);
         s.deepWildInterval = IntSlider(l, $"  Off-screen wild animals: slow updates every {s.deepWildInterval} ticks (vanilla 15)", s.deepWildInterval, 15, 120,
             "Needs, mood, job expiry and danger checks of off-screen wild animals run every N ticks instead of 15. These updates are time-scaled, so hunger etc. progress at the same rate; they just react up to N ticks later. 15 = off.");
+        l.CheckboxLabeled("  Also off-screen visitors, traders and other non-hostile factions' pawns", ref s.deepOthers,
+            "Same slow updates for calm, off-screen pawns of factions that aren't hostile to you. Never prisoners, guests you host, or anyone hostile.");
+        l.CheckboxLabeled("  Also off-screen colony animals", ref s.deepColonyAnimals,
+            "Same slow updates for your own calm, off-screen animals. They may start a new job (e.g. hauling, eating) up to N ticks later.");
 
         Header(l, "Map systems");
         s.windInterval = IntSlider(l, $"Wind: recalculate every {s.windInterval} ticks (1 = vanilla)", s.windInterval, 1, 30,
@@ -213,6 +232,7 @@ public class BigMapPathingMod : Mod
         l.Label("Patches: " + Patches.Status);
         l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
         l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Fast ice: {FastIce.Ticks:N0} ticks, {FastIce.Visits:N0} cells visited");
         l.Label($"Fast gas grid: {(FastGas.Owner.Length > 0 ? "handled by " + FastGas.Owner + ", " : "")}{FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
         l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
         l.Label("Output folder: " + System.IO.Path.GetDirectoryName(Stats.FilePath));

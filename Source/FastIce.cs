@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// v0.11 ice (Odyssey freezing/melting; idea from Overclock's "iceSteadyFast", taken further).
+/// TempTerrainManager.Tick visits Area x 0.0006 cells per tick (600 on 1000x1000) in random order and
+/// checks temperature and room for each, although only water and cells near ice can ever change.
+/// This keeps a bitset of candidate cells (water, freezable terrain, ice, and cells whose 7x7
+/// surroundings had ice on the last pass) and visits only those, in vanilla's order. The candidate
+/// set is rebuilt in the background, 4096 cells per tick (a full pass every ~245 ticks on 1000x1000).
+/// The scheduled removal of temporary terrain runs exactly as vanilla.
+/// </summary>
+public static class FastIce
+{
+    private const int Block = 8, ChunkPerTick = 4096;
+
+    private sealed class State
+    {
+        public GasScan scan = null!;
+        public List<IntVec3> list = null!;
+        public ulong[] next = null!;
+        public bool[] iceBlocks = null!, nextIceBlocks = null!;
+        public int bw, bh, cursor;
+        public bool built;
+    }
+
+    private static readonly ConditionalWeakTable<TempTerrainManager, State> states = new();
+    private static AccessTools.FieldRef<TempTerrainManager, Map> mapRef = null!;
+    private static AccessTools.FieldRef<TempTerrainManager, FreezeManager> freezeRef = null!;
+    private static AccessTools.FieldRef<TempTerrainManager, int> cycleRef = null!;
+    private static FieldInfo queueField = null!;
+    private static MethodInfo? tryPeek, dequeue, countGetter;
+    private static FieldInfo? cellField;
+    [ThreadStatic] public static bool InSweep;
+    public static long Ticks, Visits;
+
+    public static void Init()
+    {
+        mapRef = AccessTools.FieldRefAccess<TempTerrainManager, Map>("map");
+        freezeRef = AccessTools.FieldRefAccess<TempTerrainManager, FreezeManager>("freezeManager");
+        cycleRef = AccessTools.FieldRefAccess<TempTerrainManager, int>("cycleIndex");
+        queueField = AccessTools.Field(typeof(TempTerrainManager), "terrainToRemove");
+        Type qt = queueField.FieldType;
+        tryPeek = qt.GetMethod("TryPeek");
+        dequeue = qt.GetMethod("Dequeue", Type.EmptyTypes);
+        countGetter = qt.GetProperty("Count")!.GetGetMethod();
+        Type elem = qt.GetGenericArguments()[0];
+        cellField = elem.GetField("cell", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        if (tryPeek == null || dequeue == null || countGetter == null || cellField == null)
+            throw new Exception("TempTerrainManager.terrainToRemove queue members not found");
+    }
+
+    public static bool Tick_Prefix(TempTerrainManager __instance, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        if (!BigMapPathingMod.Settings.freezeWaterOnly) return true;
+        var tm = __instance;
+        Map map = mapRef(tm);
+        if (map == null) return true;
+        List<IntVec3> list = map.cellsInRandomOrder.GetAll();
+        int area = map.Area;
+        if (list.Count != area) return true;
+        var st = Ensure(tm, map, list);
+        Ticks++;
+
+        int num = Mathf.CeilToInt(area * 0.0006f);
+        int cycle = cycleRef(tm);
+        FreezeManager? fm = ModsConfig.OdysseyActive ? freezeRef(tm) : null;
+        if (fm == null)
+        {
+            // Vanilla's per-cell step does nothing without Odyssey; just advance the cycle like it does.
+            st.scan.Sweep(ref cycle, num, _ => { });
+        }
+        else
+        {
+            InSweep = true;
+            try { st.scan.Sweep(ref cycle, num, r => { fm.DoCellSteadyEffects(st.list[r]); Visits++; }); }
+            finally { InSweep = false; }
+        }
+        cycleRef(tm) = cycle;
+
+        Rebuild(st, map, ChunkPerTick);
+
+        // "Temporary Terrain Removal", exactly as vanilla.
+        object q = queueField.GetValue(tm)!;
+        int now = Find.TickManager.TicksGame;
+        var args = new object?[] { null, null };
+        while ((int)countGetter!.Invoke(q, null)! > 0)
+        {
+            args[0] = null; args[1] = null;
+            if (!(bool)tryPeek!.Invoke(q, args)! || (int)args[1]! > now) break;
+            object e = dequeue!.Invoke(q, null)!;
+            map.terrainGrid.RemoveTempTerrain((IntVec3)cellField!.GetValue(e)!);
+        }
+        return false;
+    }
+
+    private static State Ensure(TempTerrainManager tm, Map map, List<IntVec3> list)
+    {
+        if (states.TryGetValue(tm, out var s) && ReferenceEquals(s.list, list) && s.scan.Area == list.Count) return s;
+        int w = map.Size.x;
+        s = new State
+        {
+            list = list,
+            scan = new GasScan(list.Count, r => CellIndicesUtility.CellToIndex(list[r], w)),
+            bw = (map.Size.x + Block - 1) / Block,
+            bh = (map.Size.z + Block - 1) / Block,
+        };
+        s.next = new ulong[s.scan.Bits.Length];
+        s.iceBlocks = new bool[s.bw * s.bh];
+        s.nextIceBlocks = new bool[s.bw * s.bh];
+        // Two full passes up front: the first finds the ice, the second marks cells near it.
+        Rebuild(s, map, list.Count);
+        Rebuild(s, map, list.Count);
+        states.AddOrUpdate(tm, s);
+        return s;
+    }
+
+    private static void Rebuild(State s, Map map, int budget)
+    {
+        int area = s.scan.Area, w = map.Size.x, h = map.Size.z;
+        var tg = map.terrainGrid;
+        var ci = map.cellIndices;
+        while (budget-- > 0)
+        {
+            int i = s.cursor;
+            IntVec3 c = ci.IndexToCell(i);
+            bool ice = tg.TempTerrainAt(c) != null;
+            if (ice) s.nextIceBlocks[(c.z / Block) * s.bw + c.x / Block] = true;
+            bool cand = ice;
+            if (!cand)
+            {
+                TerrainDef t = c.GetTerrain(map);
+                cand = t.IsWater || t.canFreeze || NearIce(s, c, w, h);
+            }
+            if (cand) { int r = s.scan.Rank[i]; s.next[r >> 6] |= 1UL << (r & 63); }
+            if (++s.cursor >= area)
+            {
+                s.cursor = 0;
+                Array.Copy(s.next, s.scan.Bits, s.next.Length);
+                Array.Clear(s.next);
+                (s.iceBlocks, s.nextIceBlocks) = (s.nextIceBlocks, s.iceBlocks);
+                Array.Clear(s.nextIceBlocks);
+                s.built = true;
+            }
+        }
+    }
+
+    private static bool NearIce(State s, IntVec3 c, int w, int h)
+    {
+        int x0 = Math.Max(0, c.x - 3) / Block, x1 = Math.Min(w - 1, c.x + 3) / Block;
+        int z0 = Math.Max(0, c.z - 3) / Block, z1 = Math.Min(h - 1, c.z + 3) / Block;
+        for (int bz = z0; bz <= z1; bz++)
+            for (int bx = x0; bx <= x1; bx++)
+                if (s.iceBlocks[bz * s.bw + bx]) return true;
+        return false;
+    }
+}

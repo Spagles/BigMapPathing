@@ -98,6 +98,7 @@ public static class Stats
         Profiler.FlushAll(gameTick);
         StatProfiler.Flush(gameTick);
         try { SlowPathLog.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] slow path log: {e.Message}", 77140402); }
+        try { SpeedTrims.Flush(tps); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] speed: {e.Message}", 77140406); }
         try { WorldPawnTrims.MaybeCensus(gameTick); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] world census: {e.Message}", 77140404); }
 
         if (!BigMapPathingMod.Settings.writeStats)

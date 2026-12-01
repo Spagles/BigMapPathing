@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.10.1</modVersion>
+  <modVersion>0.11.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -40,6 +40,7 @@ v0.6:
 - Wildlife LOD: healthy, calm, still, off-screen wild animals get their full per-tick update every N ticks (default 4). On the other ticks their job still runs exactly as vanilla; only movement/combat/health/effects/sounds are skipped. They return to full updates the moment anything changes.
 - v0.7: Wildlife LOD also covers off-screen walking wild animals (movement still updates every tick). New profiles: map systems and mod map components (profile_map.csv), stat lookups per stat (profile_stats.csv).
 - v0.8: map-system trims (wind, ground weather, freezing, fish shadows), deep LOD for off-screen wildlife, and optional world-size sliders (wild animal population, wild plant density with gradual thinning, old corpse cleanup).
+- v0.11: game speed caps adjustable (speed 3 and dev speed 4) with speed.csv showing whether the cap or tick cost limits you; ice/freezing only visits water and cells near ice; optional slow updates for off-screen visitors and colony animals; timers for systems other performance mods optimize.
 - v0.10.1: plays nicely with other performance mods (respects calls another mod already replaced; leaves gas to Overclock if it's active).
 - v0.10: speed-aware path search estimate (fixes 200+ ms searches of slow animals crossing huge maps); exact fast gas grid (~1 ms/tick saved whenever any gas or rot stink exists); optional aggressive world pawn mothballing; world, world pawn and per-frame (lighting) profiles.
 - v0.9: instant removal from the map's spawned-things list (order of that internal list may change); slow path search log (slow_paths.csv) to find stutters.
