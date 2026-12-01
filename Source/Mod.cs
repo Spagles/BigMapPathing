@@ -45,6 +45,7 @@ public class BigMapPathingSettings : ModSettings
     public bool fastReservations = true;
     public bool fastRegionMoves = true;
     public bool fastNearCellSearch = true;
+    public bool hostileLod = true;
     public bool fastBeauty = true;
     public bool fastStorageCells = true;
     public bool fastMood = true;
@@ -86,6 +87,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastReservations, "fastReservations", true);
         Scribe_Values.Look(ref fastRegionMoves, "fastRegionMoves", true);
         Scribe_Values.Look(ref fastNearCellSearch, "fastNearCellSearch", true);
+        Scribe_Values.Look(ref hostileLod, "hostileLod", true);
         Scribe_Values.Look(ref fastBeauty, "fastBeauty", true);
         Scribe_Values.Look(ref fastStorageCells, "fastStorageCells", true);
         Scribe_Values.Look(ref fastMood, "fastMood", true);
@@ -247,6 +249,8 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Wildlife LOD (off-screen calm, healthy wild animals get light updates)", ref s.wildlifeLod,
             "Off-screen, calm, healthy wild animals get their full per-tick update once every N ticks. On the other ticks their job still runs exactly as vanilla; combat, health, effects, sounds and mod per-tick add-ons are skipped.");
         l.CheckboxLabeled("  Include walking animals (movement still updates every tick)", ref s.lodMoving);
+        l.CheckboxLabeled("  Include far-away hostiles (shamblers, raiders, entities)", ref s.hostileLod,
+            "Hostile pawns that are off-screen, more than 50 cells from all of your pawns and animals, not fighting, not targeting anyone and not bleeding get the same light updates. Walking stays exact. As soon as one picks a target, gets attacked, starts an attack, comes within 50 cells of your pawns or appears on screen, it gets full updates again.");
         s.lodInterval = IntSlider(l, $"  Full update every {s.lodInterval} ticks", s.lodInterval, 2, 10);
         s.deepWildInterval = IntSlider(l, $"  Off-screen wild animals: slow updates every {s.deepWildInterval} ticks (vanilla 15)", s.deepWildInterval, 15, 120,
             "Needs, mood, job expiry and danger checks of off-screen wild animals run every N ticks instead of 15. These updates are time-scaled, so hunger etc. progress at the same rate; they just react up to N ticks later. 15 = off.");

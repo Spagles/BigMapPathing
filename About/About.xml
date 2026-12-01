@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.18.0</modVersion>
+  <modVersion>0.19.0</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -40,6 +40,7 @@ v0.6:
 - Wildlife LOD: healthy, calm, still, off-screen wild animals get their full per-tick update every N ticks (default 4). On the other ticks their job still runs exactly as vanilla; only movement/combat/health/effects/sounds are skipped. They return to full updates the moment anything changes.
 - v0.7: Wildlife LOD also covers off-screen walking wild animals (movement still updates every tick). New profiles: map systems and mod map components (profile_map.csv), stat lookups per stat (profile_stats.csv).
 - v0.8: map-system trims (wind, ground weather, freezing, fish shadows), deep LOD for off-screen wildlife, and optional world-size sliders (wild animal population, wild plant density with gradual thinning, old corpse cleanup).
+- v0.19.0: hostile LOD: far-away, off-screen hostiles that are not fighting get light updates (like wildlife LOD).
 - v0.18.0: fast "reachable cell near a spot" search: shambler and other entity swarms no longer walk the whole region map every tick.
 - v0.17.1: terrain-aware estimate no longer applies to colonists (their paths stay the cheapest).
 - v0.17.0: terrain-aware path search estimate: long searches through snow no longer flood the map (winter caravans leaving took ~190 ms per member).

@@ -42,6 +42,7 @@ public static class PawnProfiler
 
         WildlifeLod.SlotLight = Profiler.Manual(s, 1, "Wildlife LOD: light ticks (full Pawn.Tick skipped)");
         WildlifeLod.SlotLightMoving = Profiler.Manual(s, 1, "Wildlife LOD: light ticks while walking");
+        WildlifeLod.SlotHostile = Profiler.Manual(s, 1, "Hostile LOD: light ticks (far-away hostiles)");
         foreach (WildlifeLod.Reject r in System.Enum.GetValues(typeof(WildlifeLod.Reject)))
             WildlifeLod.RejectSlots[(int)r] = Profiler.Manual(s, 2, "LOD not applied (wild animal): " + r);
 
@@ -56,6 +57,8 @@ public static class PawnProfiler
         All(1, "Need_Beauty", "CurrentInstantBeauty", "[idea] Need_Beauty.CurrentInstantBeauty");
         All(1, "StoreUtility", "TryFindBestBetterStoreCellFor", "[idea] StoreUtility.TryFindBestBetterStoreCellFor (hauling)");
         All(1, "SituationalThoughtHandler", "UpdateAllMoodThoughts", "[idea] SituationalThoughtHandler.UpdateAllMoodThoughts");
+        All(1, "RCellFinder", "TryFindBestExitSpot", "[idea] RCellFinder.TryFindBestExitSpot (pawns leaving)");
+        All(1, "CellFinder", "TryFindRandomReachableCellNearPosition", "[idea] CellFinder.TryFindRandomReachableCellNearPosition (swarms)");
 
         if (!BigMapPathingMod.Settings.profileDetail)
         {

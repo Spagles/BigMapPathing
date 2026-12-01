@@ -27,8 +27,63 @@ namespace BigMapPathing;
 /// </summary>
 public static class WildlifeLod
 {
-    public static long LightTicks, LightTicksMoving, FullTicks;
-    public static Profiler.Slot? SlotLight, SlotLightMoving;
+    public static long LightTicks, LightTicksMoving, FullTicks, HostileLightTicks;
+    public const int HostileFarCells = 50;
+
+    // Positions of spawned player-faction pawns on each map, refreshed once per tick (hostile LOD).
+    private static int playerPosTick = -1;
+    private static readonly System.Collections.Generic.Dictionary<Map, System.Collections.Generic.List<IntVec3>> playerPos = new();
+
+    private static bool NearPlayer(Pawn p)
+    {
+        int now = Find.TickManager.TicksGame;
+        if (now != playerPosTick)
+        {
+            playerPosTick = now;
+            foreach (var l in playerPos.Values) l.Clear();
+            playerPos.Clear();
+        }
+        Map map = p.Map;
+        if (!playerPos.TryGetValue(map, out var list))
+        {
+            list = new System.Collections.Generic.List<IntVec3>();
+            foreach (Pawn o in map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer)) list.Add(o.Position);
+            playerPos[map] = list;
+        }
+        IntVec3 c = p.Position;
+        const int r2 = HostileFarCells * HostileFarCells;
+        for (int i = 0; i < list.Count; i++)
+        {
+            int dx = list[i].x - c.x, dz = list[i].z - c.z;
+            if (dx * dx + dz * dz <= r2) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// v0.19 hostile LOD: hostile pawns (shamblers, raiders, entities) that are off-screen, not
+    /// fighting, not targeting anyone, not bleeding and more than 50 cells from every player pawn
+    /// get the same light ticks as dormant wildlife. They always count as "moving" (their path
+    /// follower runs every tick, so walking is exact). Anything that starts a fight (an attack
+    /// stance, a target, a melee threat, damage that makes them bleed) gives full ticks at once.
+    /// </summary>
+    private static bool HostileDormant(Pawn p)
+    {
+        if (!p.Spawned || p.Dead || p.Downed) return false;
+        Faction f = p.Faction;
+        if (f == null || f == Faction.OfPlayer || !p.HostileTo(Faction.OfPlayer)) return false;
+        if (p.pather == null || p.mindState == null) return false;
+        if (p.mindState.enemyTarget != null || p.mindState.meleeThreat != null) return false;
+        var stances = p.stances;
+        if (stances == null || stances.curStance == null || stances.curStance.GetType() != typeof(Stance_Mobile)
+            || stances.stunner.Stunned || stances.stagger.Staggered) return false;
+        if (p.health.hediffSet.hediffs.Count != 0 && p.health.hediffSet.BleedRateTotal > 0f) return false;
+        if (p.InMentalState || p.Flying || p.IsBurning()) return false;
+        if (InvisibilityUtility.IsHiddenFromPlayer(p)) return false;
+        if (Find.Selector.IsSelected(p) || OnScreen(p)) return false;
+        return !NearPlayer(p);
+    }
+    public static Profiler.Slot? SlotLight, SlotLightMoving, SlotHostile;
 
     // Why animals were not dormant (diagnostics, counted only for wild animals).
     public enum Reject { OnScreen, Moving, Stance, Hurt, MentalState, Selected, NotSpawnedOrDowned, Flying, Burning }
@@ -98,6 +153,14 @@ public static class WildlifeLod
         try { reject = Check(p, out wild, out moving); }
         catch { return true; }
 
+        bool hostile = false;
+        if (reject == Reject.NotSpawnedOrDowned && !wild && BigMapPathingMod.Settings.hostileLod)
+        {
+            try { hostile = HostileDormant(p); }
+            catch { hostile = false; }
+            if (hostile) { reject = null; moving = p.pather.Moving; }
+        }
+
         if (reject != null)
         {
             if (wild)
@@ -129,7 +192,12 @@ public static class WildlifeLod
         {
             Log.ErrorOnce($"[BigMapPathing] Wildlife LOD light tick failed for {p}: {e}", p.thingIDNumber ^ 0x51D);
         }
-        if (moving)
+        if (hostile)
+        {
+            HostileLightTicks++;
+            if (SlotHostile != null) Profiler.Record(SlotHostile, 0);
+        }
+        else if (moving)
         {
             LightTicksMoving++;
             if (SlotLightMoving != null) Profiler.Record(SlotLightMoving, 0);

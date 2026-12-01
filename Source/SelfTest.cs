@@ -320,7 +320,7 @@ public static class SelfTest
 
     private static void Counters(Report r)
     {
-        r.Info("Counters", $"wildlife light ticks {WildlifeLod.LightTicks + WildlifeLod.LightTicksMoving:N0}, path searches {Stats.LifetimeSearches:N0} (fast {Stats.LifetimeFast:N0}), " +
+        r.Info("Counters", $"wildlife light ticks {WildlifeLod.LightTicks + WildlifeLod.LightTicksMoving:N0}, hostile light ticks {WildlifeLod.HostileLightTicks:N0}, path searches {Stats.LifetimeSearches:N0} (fast {Stats.LifetimeFast:N0}), " +
             $"reservations answered fast {ReservationIndex.FastAnswers:N0}, region moves skipped {ColonyFast.RegionMovesSkipped:N0}, beauty cached {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}, " +
             $"full storage cells skipped {ColonyFast.StoreHits:N0}, work candidates rejected early {ColonyFast.WorkPrechecksRejected:N0}, text cached {TextCache.Hits:N0}/{TextCache.Misses:N0}, " +
             $"gas ticks {FastGas.Ticks:N0}, ice ticks {FastIce.Ticks:N0}, plants thinned {WorldTrims.PlantsThinned:N0}, corpses removed {WorldTrims.CorpsesRemoved:N0}, spawned removals {FastSpawnedRemove.FastRemovals:N0}, near-cell searches {NearCellFast.FastCalls:N0}");
