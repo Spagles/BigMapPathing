@@ -11,6 +11,8 @@ public class BigMapPathingSettings : ModSettings
     public bool fastListRemove = true;
     public bool fastSpawnedRemove = true;
     public bool fastSpawnedSearch = true;
+    public bool spawnedUnordered = true;
+    public int slowPathMs = 20;
 
     // Wildlife LOD
     public bool wildlifeLod = true;
@@ -45,6 +47,8 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastListRemove, "fastListRemove", true);
         Scribe_Values.Look(ref fastSpawnedRemove, "fastSpawnedRemove", true);
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
+        Scribe_Values.Look(ref spawnedUnordered, "spawnedUnordered", true);
+        Scribe_Values.Look(ref slowPathMs, "slowPathMs", 20);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
         Scribe_Values.Look(ref lodMoving, "lodMoving", true);
@@ -122,6 +126,8 @@ public class BigMapPathingMod : Mod
             "Removing anything from the map searched lists of every thing one by one. Positions are indexed instead. Same result and order.");
         l.CheckboxLabeled("Fast spawned-things search", ref s.fastSpawnedSearch,
             "Removing a thing from the list of every spawned thing used a slow generic search. A direct reference scan is used instead. Same result and order.");
+        l.CheckboxLabeled("Instant spawned-things removal (internal list order may change)", ref s.spawnedUnordered,
+            "Removing anything from the map also removes it from the map's list of every spawned thing, shifting the rest of a ~300k list. With this on it swaps the last entry into the hole instead (like the game's other thing lists already do), found through a position index. Only the order of that internal list changes.");
         l.CheckboxLabeled("Freezing: skip dry land that can't touch water or ice", ref s.freezeWaterOnly,
             "Odyssey's freezing/melting checks temperature for ~600 cells per tick on a 1000x1000 map. Dry land with no ice within 3 cells can never freeze or melt anything, so it's skipped.");
 
@@ -163,6 +169,8 @@ public class BigMapPathingMod : Mod
         if (lastAction.Length > 0) l.Label(lastAction);
 
         Header(l, "Profiling");
+        s.slowPathMs = IntSlider(l, s.slowPathMs == 0 ? "Slow path search log: off" : $"Log path searches slower than {s.slowPathMs} ms to slow_paths.csv", s.slowPathMs, 0, 100);
+        l.Label($"  Slow searches logged: {SlowPathLog.Logged:N0}");
         l.CheckboxLabeled("Write stats.csv every 5 seconds", ref s.writeStats);
         l.CheckboxLabeled("Profile plant ticks (profile_plants.csv)", ref s.profilePlants);
         l.CheckboxLabeled("Profile pawn ticks (profile_pawns.csv)", ref s.profilePawns);
@@ -173,7 +181,7 @@ public class BigMapPathingMod : Mod
         Header(l, "Status");
         l.Label("Patches: " + Patches.Status);
         l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
-        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}. Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
         l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
         l.Label("Output folder: " + System.IO.Path.GetDirectoryName(Stats.FilePath));
 

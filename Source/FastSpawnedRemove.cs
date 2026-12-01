@@ -34,7 +34,7 @@ public static class FastSpawnedRemove
         notifyRemoved = AccessTools.MethodDelegate<System.Action<ThingOwner<Thing>, Thing>>(m, virtualCall: true);
     }
 
-    public static long FastRemovals;
+    public static long FastRemovals, UnorderedRemovals;
     public static Profiler.Slot? SlotSearch, SlotRemoveAt, SlotNotify;
 
     public static int LastIndexOfRef(List<Thing> list, Thing item)
@@ -61,6 +61,26 @@ public static class FastSpawnedRemove
             __result = false;
             return false;
         }
+        // Unordered mode: O(1) swap-removal through a position index (map.spawnedThings only).
+        if (BigMapPathingMod.Settings.spawnedUnordered && owner.Owner is Map)
+        {
+            bool profU = PlantProfiler.Active && SlotSearch != null;
+            long u0 = profU ? Stopwatch.GetTimestamp() : 0;
+            if (item.holdingOwner == owner) item.holdingOwner = null;
+            int idx = FastListRemove.RemoveSwap(inner, item);
+            if (idx < 0)
+            {
+                item.holdingOwner = owner; // restore and let vanilla handle the inconsistent state exactly as before
+                return true;
+            }
+            notifyRemoved(owner, item);
+            if (profU) Profiler.Record(SlotSearch!, Stopwatch.GetTimestamp() - u0);
+            FastRemovals++;
+            UnorderedRemovals++;
+            __result = true;
+            return false;
+        }
+
         bool prof = PlantProfiler.Active && SlotSearch != null;
         long t0 = prof ? Stopwatch.GetTimestamp() : 0;
         int index = BigMapPathingMod.Settings.fastSpawnedSearch ? LastIndexOfRef(inner, item) : inner.LastIndexOf(item);

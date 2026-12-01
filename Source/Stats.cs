@@ -97,6 +97,7 @@ public static class Stats
 
         Profiler.FlushAll(gameTick);
         StatProfiler.Flush(gameTick);
+        try { SlowPathLog.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] slow path log: {e.Message}", 77140402); }
 
         if (!BigMapPathingMod.Settings.writeStats)
         {

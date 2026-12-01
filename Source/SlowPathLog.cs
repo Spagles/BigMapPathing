@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using HarmonyLib;
+using Verse;
+using Verse.AI;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// Logs every path search slower than a threshold (default 20 ms) to slow_paths.csv, with who asked,
+/// from where to where, distance, how many cells were expanded, whether a path was found, and
+/// (checked afterwards on the main thread) whether the destination was reachable at all.
+/// Used to find the cause of the rare 50–800 ms pathfinding stutters on huge maps.
+/// </summary>
+public static class SlowPathLog
+{
+    private readonly struct Key : IEquatable<Key>
+    {
+        public readonly int sx, sz, tx, tz;
+        public Key(IntVec3 s, IntVec3 t) { sx = s.x; sz = s.z; tx = t.x; tz = t.z; }
+        public bool Equals(Key o) => sx == o.sx && sz == o.sz && tx == o.tx && tz == o.tz;
+        public override bool Equals(object? o) => o is Key k && Equals(k);
+        public override int GetHashCode() => HashCode.Combine(sx, sz, tx, tz);
+    }
+
+    private sealed class Info { public string who = "?"; public string job = "?"; public string mode = "?"; public Map? map; }
+
+    private sealed class Rec
+    {
+        public DateTime time; public double ms; public IntVec3 start, dest; public int destArea;
+        public bool found; public int pathLen; public int expanded; public float heuristic; public Info? info;
+    }
+
+    private static readonly ConcurrentDictionary<Key, Info> requests = new();
+    private static readonly ConcurrentQueue<Rec> slow = new();
+    private static AccessTools.FieldRef<PathRequest, Pawn>? pawnRef;
+    private static bool headerWritten;
+    public static long Logged;
+
+    public static string FilePath => Path.Combine(Path.GetDirectoryName(Stats.FilePath)!, "slow_paths.csv");
+
+    public static void Init()
+    {
+        try { pawnRef = AccessTools.FieldRefAccess<PathRequest, Pawn>("pawn"); } catch { pawnRef = null; }
+    }
+
+    // Main thread, from PathFinder.ScheduleBatchedPathJobs prefix.
+    public static void NoteRequests(List<PathRequest> work, Map map)
+    {
+        if (BigMapPathingMod.Settings.slowPathMs <= 0) return;
+        if (requests.Count > 20000) requests.Clear();
+        foreach (var r in work)
+        {
+            try
+            {
+                Pawn? p = pawnRef != null ? pawnRef(r) : null;
+                var info = new Info
+                {
+                    who = p == null ? "(no pawn)" : $"{p.LabelShort} [{p.kindDef?.defName}, {(p.Faction == null ? "wild" : p.Faction.IsPlayer ? "player" : p.Faction.Name)}]",
+                    job = p?.CurJob?.def?.defName ?? "-",
+                    mode = r.TraverseParms.mode.ToString(),
+                    map = map,
+                };
+                requests[new Key(r.Start, r.Target.Cell)] = info;
+            }
+            catch { }
+        }
+    }
+
+    // Job worker thread, from PathFinderJob.Execute postfix.
+    public static void Note(ref PathFinderJob job, double ms, int expanded)
+    {
+        int thr = BigMapPathingMod.Settings.slowPathMs;
+        if (thr <= 0 || ms < thr) return;
+        requests.TryGetValue(new Key(job.start, job.destCell), out var info);
+        slow.Enqueue(new Rec
+        {
+            time = DateTime.Now, ms = ms, start = job.start, dest = job.destCell, destArea = job.destRect.Area,
+            found = job.path.Length > 0, pathLen = job.path.Length, expanded = expanded, heuristic = job.heuristicStrength, info = info,
+        });
+    }
+
+    // Main thread, from Stats.MaybeFlush.
+    public static void Flush()
+    {
+        if (slow.IsEmpty) return;
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        while (slow.TryDequeue(out var r))
+        {
+            string reach = "?";
+            try
+            {
+                Map? m = r.info?.map;
+                if (m != null && r.start.InBounds(m) && r.dest.InBounds(m))
+                    reach = m.reachability.CanReach(r.start, r.dest, PathEndMode.Touch, TraverseParms.For(TraverseMode.PassDoors)) ? "reachable" : "UNREACHABLE";
+            }
+            catch { reach = "err"; }
+            int dist = (int)Math.Sqrt((r.start - r.dest).LengthHorizontalSquared);
+            sb.Append(string.Format(inv, "{0:yyyy-MM-dd HH:mm:ss},{1:F1},\"{2}\",{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}\n",
+                r.time, r.ms, (r.info?.who ?? "?").Replace("\"", "'"), r.info?.job ?? "?", r.info?.mode ?? "?",
+                $"{r.start.x};{r.start.z}", $"{r.dest.x};{r.dest.z}", dist, r.destArea, r.found ? "found" : "NOT FOUND", r.pathLen,
+                r.expanded, r.heuristic.ToString("F2", inv), reach));
+            Logged++;
+        }
+        try
+        {
+            if (!headerWritten)
+            {
+                headerWritten = true;
+                if (!File.Exists(FilePath))
+                    File.AppendAllText(FilePath, "time,ms,who,job,traverseMode,start,dest,straightDistance,destArea,result,pathLength,cellsExpanded,heuristicStrength,reachableNow\n");
+            }
+            File.AppendAllText(FilePath, sb.ToString());
+        }
+        catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] Could not write slow_paths.csv: {e.Message}", 77140401); }
+    }
+}

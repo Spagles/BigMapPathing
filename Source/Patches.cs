@@ -23,6 +23,7 @@ public static class Patches
             catch (Exception e) { failed.Add(label); Log.Error($"[BigMapPathing] Failed to patch {label}: {e}"); }
         }
 
+        SlowPathLog.Init();
         Try("PathFinderJob.Execute", () => harmony.Patch(
             AccessTools.Method(typeof(PathFinderJob), nameof(PathFinderJob.Execute)),
             prefix: new HarmonyMethod(typeof(Patches), nameof(Execute_Prefix)),
@@ -114,18 +115,22 @@ public static class Patches
         });
 
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.8.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.9.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.
+    [System.ThreadStatic] private static int lastExpanded;
+
     public static bool Execute_Prefix(ref PathFinderJob __instance, out long __state)
     {
         __state = Stopwatch.GetTimestamp();
+        lastExpanded = -1;
         if (!BigMapPathingMod.Settings.fastReset)
         {
             return true; // run vanilla, still timed by the postfix
         }
         int expanded = FastSearch.Execute(ref __instance);
+        lastExpanded = expanded;
         Stats.AddExpanded(expanded);
         return false;
     }
@@ -134,6 +139,7 @@ public static class Patches
     {
         long elapsed = Stopwatch.GetTimestamp() - __state;
         Stats.AddSearch(elapsed, __instance.path.Length, BigMapPathingMod.Settings.fastReset);
+        SlowPathLog.Note(ref __instance, elapsed * 1000.0 / Stopwatch.Frequency, lastExpanded);
     }
 
     // Main thread.
@@ -145,11 +151,20 @@ public static class Patches
         Stats.MaybeFlush();
     }
 
+    private static AccessTools.FieldRef<PathFinder, Map>? pathFinderMapRef;
+
     public static void Schedule_Prefix(PathFinder __instance)
     {
         if (tmpCurrentWorkRef != null)
         {
-            Stats.AddRequests(tmpCurrentWorkRef(__instance).Count);
+            var work = tmpCurrentWorkRef(__instance);
+            Stats.AddRequests(work.Count);
+            try
+            {
+                pathFinderMapRef ??= AccessTools.FieldRefAccess<PathFinder, Map>("map");
+                SlowPathLog.NoteRequests(work, pathFinderMapRef(__instance));
+            }
+            catch { }
         }
     }
 
