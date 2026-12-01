@@ -50,7 +50,8 @@ public static class WorldPawnTrims
         shouldMothball = AccessTools.MethodDelegate<Func<WorldPawns, Pawn, bool>>(sm);
         h.Patch(sm, postfix: new HarmonyMethod(typeof(WorldPawnTrims), nameof(ShouldMothball_Postfix)));
 
-        // Profile
+        // Profile (only installed when enabled at startup)
+        if (!BigMapPathingMod.Settings.profileWorld) return;
         var s = Scope = Profiler.NewScope("world", "profile_world.csv", () => BigMapPathingMod.Settings.profileWorld);
         Profiler.AddRoot(h, s, "World.WorldTick", AccessTools.Method(typeof(World), nameof(World.WorldTick)));
         Profiler.AddRoot(h, s, "World.WorldPostTick", AccessTools.Method(typeof(World), nameof(World.WorldPostTick)));

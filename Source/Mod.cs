@@ -122,15 +122,15 @@ public class BigMapPathingMod : Mod
         var harmony = new Harmony("gabri.bigmappathing");
         try { Patches.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Patches failed: {e}"); }
-        try { PlantProfiler.Apply(harmony); }
+        if (Settings.profilePlants) try { PlantProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Plant profiler failed (fixes still active): {e}"); }
-        try { MapProfiler.Apply(harmony); }
+        if (Settings.profileMap) try { MapProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Map profiler failed (fixes still active): {e}"); }
-        try { StatProfiler.Apply(harmony); }
+        if (Settings.profileStats) try { StatProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Stat profiler failed (fixes still active): {e}"); }
-        try { PawnProfiler.Apply(harmony); }
+        if (Settings.profilePawns) try { PawnProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
-        try { MapProfiler.ApplyFrame(harmony); }
+        if (Settings.profileFrame) try { MapProfiler.ApplyFrame(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Frame profiler failed (fixes still active): {e}"); }
         try { SpeedTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Game speed patches failed (other fixes still active): {e}"); }
@@ -261,7 +261,8 @@ public class BigMapPathingMod : Mod
         Header(l, "Profiling");
         s.slowPathMs = IntSlider(l, s.slowPathMs == 0 ? "Slow path search log: off" : $"Log path searches slower than {s.slowPathMs} ms to slow_paths.csv", s.slowPathMs, 0, 100);
         l.Label($"  Slow searches logged: {SlowPathLog.Logged:N0}");
-        l.CheckboxLabeled("Write stats.csv every 5 seconds", ref s.writeStats);
+        l.Label("Profilers that are unticked here are not installed at all after a restart, so they cost nothing.");
+        l.CheckboxLabeled("Write stats.csv and speed.csv every 5 seconds", ref s.writeStats);
         l.CheckboxLabeled("Profile plant ticks (profile_plants.csv)", ref s.profilePlants);
         l.CheckboxLabeled("Profile pawn ticks (profile_pawns.csv)", ref s.profilePawns);
         l.CheckboxLabeled("Profile map systems (profile_map.csv)", ref s.profileMap);
