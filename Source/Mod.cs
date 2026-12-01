@@ -14,6 +14,7 @@ public class BigMapPathingSettings : ModSettings
     public bool spawnedUnordered = true;
     public int slowPathMs = 0;
     public bool speedAwareHeuristic = true;
+    public bool terrainAwareHeuristic = true;
     public bool fastGas = true;
 
     // Wildlife LOD
@@ -48,6 +49,7 @@ public class BigMapPathingSettings : ModSettings
     public bool fastMood = true;
     public bool fastWorkScans = true;
     public bool guiTextCache = true;
+    public bool skipEdgeClippers = true;
     public int workSkipTicks = 600;
 
     // Profiling
@@ -72,6 +74,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref spawnedUnordered, "spawnedUnordered", true);
         Scribe_Values.Look(ref slowPathMs, "slowPathMs", 0);
         Scribe_Values.Look(ref speedAwareHeuristic, "speedAwareHeuristic", true);
+        Scribe_Values.Look(ref terrainAwareHeuristic, "terrainAwareHeuristic", true);
         Scribe_Values.Look(ref fastGas, "fastGas", true);
         Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
         Scribe_Values.Look(ref superfastMultiplier, "superfastMultiplier", 6);
@@ -86,6 +89,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastMood, "fastMood", true);
         Scribe_Values.Look(ref fastWorkScans, "fastWorkScans", true);
         Scribe_Values.Look(ref guiTextCache, "guiTextCache", true);
+        Scribe_Values.Look(ref skipEdgeClippers, "skipEdgeClippers", true);
         Scribe_Values.Look(ref workSkipTicks, "workSkipTicks", 600);
         Scribe_Values.Look(ref profileWorld, "profileWorld", false);
         Scribe_Values.Look(ref profileFrame, "profileFrame", false);
@@ -154,6 +158,7 @@ public class BigMapPathingMod : Mod
         try { WorldPawnTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] World profiler / mothballing failed (other fixes still active): {e}"); }
         FastSearch.SpeedAware = Settings.speedAwareHeuristic;
+        FastSearch.TerrainAware = Settings.terrainAwareHeuristic;
     }
 
     public override string SettingsCategory() => "Big Map Pathing";
@@ -212,6 +217,8 @@ public class BigMapPathingMod : Mod
             "One colonist work search costs ~4 ms on a 1000x1000 map: about 50 kinds of work each search the map, and most find nothing. Kinds that just found nothing are skipped in that colonist's next searches for this long. Firefighting, doctoring and patient care are never skipped, and placing designations, blueprints or bills resets the memory so new orders are picked up at once. 0 = off.");
         s.haulRecheckInterval = IntSlider(l, s.haulRecheckInterval <= 1 ? "Stored items: re-check for better storage every tick (vanilla)" : $"Stored items: re-check for better storage every {s.haulRecheckInterval} ticks", s.haulRecheckInterval, 1, 15,
             "Every tick the game re-checks 4 stockpile cells and 4 storage buildings: for each item there, it searches all your storage for a better place (~0.11 ms per tick measured). This only matters when a better spot opens up for an item that's already stored; new, dropped, unforbidden or haul-designated items are still noticed immediately. 1 = vanilla.");
+        l.CheckboxLabeled("Don't draw the map-edge shading when no edge is on screen", ref s.skipEdgeClippers,
+            "The dark planes outside the map are drawn every frame (measured ~4.7 ms per frame). They're skipped while the camera can't see any map edge, so nothing on screen changes.");
         l.CheckboxLabeled("UI: cache text measurement", ref s.guiTextCache,
             "Windows and labels measure the same text every frame. Sizes are remembered per font, size, wrapping, text and width. Nothing on screen changes; smoother UI, especially in big lists.");
 
@@ -226,6 +233,9 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Speed-aware path search estimate (fixes long-trip stutters)", ref s.speedAwareHeuristic,
             "Vanilla's path search guesses the remaining trip at 13 ticks per cell for every pawn. Slower pawns (most animals, walking pace, carrying) really need more, so the search floods most of a huge map: a wild animal leaving a 1000x1000 map took 200+ ms. Using the pawn's own speed for the guess makes those searches ~100x faster. Colonists still get the cheapest path; animals' paths are about as direct as vanilla gives fast pawns.");
         FastSearch.SpeedAware = s.speedAwareHeuristic;
+        l.CheckboxLabeled("Terrain-aware path search estimate (fixes winter / snow stutters)", ref s.terrainAwareHeuristic,
+            "Snow, mud, marsh and rubble make every step cost more than the search expects, so long searches flood the whole map again: in winter a trader caravan leaving a 1000x1000 map took ~190 ms per member, every second or two. With this on, the search samples the ground along the straight line to the goal and allows for it. Only visitors, raiders and animals use it; colonists keep vanilla's estimate, so their paths stay the cheapest.");
+        FastSearch.TerrainAware = s.terrainAwareHeuristic;
 
         Header(l, "Wildlife level of detail");
         l.CheckboxLabeled("Wildlife LOD (off-screen calm, healthy wild animals get light updates)", ref s.wildlifeLod,

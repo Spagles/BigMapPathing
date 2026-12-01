@@ -74,7 +74,10 @@ public static class WildlifeLod
         var stances = p.stances;
         if (stances == null || stances.curStance == null || stances.curStance.GetType() != typeof(Stance_Mobile)
             || stances.stunner.Stunned || stances.stagger.Staggered) return Reject.Stance;
-        if (p.health.hediffSet.hediffs.Count != 0) return Reject.Hurt;
+        // v0.16: hediffs no longer block light ticks (winter gives most wild animals hypothermia or
+        // frostbite, which turned the LOD off for nearly all of them). Their hediffs still tick every
+        // tick (HealthTick runs in the light tick too); only bleeding animals get full ticks.
+        if (p.health.hediffSet.hediffs.Count != 0 && p.health.hediffSet.BleedRateTotal > 0f) return Reject.Hurt;
         if (p.InMentalState) return Reject.MentalState;
         if (p.Flying) return Reject.Flying;
         if (p.IsBurning()) return Reject.Burning;
@@ -119,7 +122,8 @@ public static class WildlifeLod
             if (p.IsHashIntervalTick(250)) p.TickRare();
             if (moving) p.pather.PatherTick(); // walking stays exact: movement still advances every tick
             p.jobs?.JobTrackerTick();
-            if (p.Spawned) BloodRainUtility.BloodRainTick(p);
+            if (p.health.hediffSet.hediffs.Count != 0) p.health.HealthTick();
+            if (p.Spawned && !p.Dead) BloodRainUtility.BloodRainTick(p);
         }
         catch (System.Exception e)
         {

@@ -32,7 +32,7 @@ public static class SlowPathLog
     private sealed class Rec
     {
         public DateTime time; public double ms; public IntVec3 start, dest; public int destArea;
-        public bool found; public int pathLen; public int expanded; public float heuristic; public int moveTicks; public bool speedAware; public Info? info;
+        public bool found; public int pathLen; public int expanded; public float heuristic; public int moveTicks; public bool speedAware; public bool terrainAware; public Info? info;
     }
 
     private static readonly ConcurrentDictionary<Key, Info> requests = new();
@@ -80,7 +80,7 @@ public static class SlowPathLog
         slow.Enqueue(new Rec
         {
             time = DateTime.Now, ms = ms, start = job.start, dest = job.destCell, destArea = job.destRect.Area,
-            found = job.path.Length > 0, pathLen = job.path.Length, expanded = expanded, heuristic = job.heuristicStrength, moveTicks = job.moveTicksCardinal, speedAware = FastSearch.SpeedAware, info = info,
+            found = job.path.Length > 0, pathLen = job.path.Length, expanded = expanded, heuristic = job.heuristicStrength, moveTicks = job.moveTicksCardinal, speedAware = FastSearch.SpeedAware, terrainAware = FastSearch.TerrainAware, info = info,
         });
     }
 
@@ -104,7 +104,7 @@ public static class SlowPathLog
             sb.Append(string.Format(inv, "{0:yyyy-MM-dd HH:mm:ss},{1:F1},\"{2}\",{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15}\n",
                 r.time, r.ms, (r.info?.who ?? "?").Replace("\"", "'"), r.info?.job ?? "?", r.info?.mode ?? "?",
                 $"{r.start.x};{r.start.z}", $"{r.dest.x};{r.dest.z}", dist, r.destArea, r.found ? "found" : "NOT FOUND", r.pathLen,
-                r.expanded, r.heuristic.ToString("F2", inv), reach, r.moveTicks, r.speedAware ? "speedAware" : "vanilla13"));
+                r.expanded, r.heuristic.ToString("F2", inv), reach, r.moveTicks, (r.speedAware ? "speedAware" : "vanilla13") + (r.terrainAware ? "+terrain" : "")));
             Logged++;
         }
         try

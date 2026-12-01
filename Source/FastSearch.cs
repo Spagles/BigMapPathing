@@ -27,6 +27,52 @@ public static class FastSearch
     /// </summary>
     public static volatile bool SpeedAware = true;
 
+    /// <summary>
+    /// Terrain-aware estimate (v0.17, on by default). Even with the pawn's own speed, the estimate
+    /// only counts walking time; it ignores the extra cost of the ground. In winter almost every
+    /// cell carries a snow cost, so each real step costs far more than the estimate and A* floods
+    /// again: a trader caravan leaving a snowy 1000x1000 map expanded ~800k cells per search
+    /// (~190 ms), and its 15 members re-searched every second or two.
+    /// Here we sample the ground cost along the straight line from start to goal and add part of
+    /// the average to the per-cell estimate. Only for AI and animals (strength above 1); colonists
+    /// keep vanilla's estimate so their paths stay the cheapest.
+    /// </summary>
+    public static volatile bool TerrainAware = true;
+    public const int TerrainMinDistance = 40;
+
+    /// <summary>Average extra ground cost per cell along the straight line (impassable cells skipped).</summary>
+    public static float TerrainExtra(ref PathFinderJob job)
+    {
+        IntVec3 a = job.start, b = job.destCell;
+        int dx = b.x - a.x, dz = b.z - a.z;
+        int dist = math.max(math.abs(dx), math.abs(dz));
+        // Colonists (strength 1) keep vanilla's exact estimate: the in-game self-test showed even a
+        // half correction on long trips made their paths ~6% longer on average.
+        if (job.heuristicStrength <= 1.0001f || dist < TerrainMinDistance)
+        {
+            return 0f;
+        }
+        int n = math.min(64, dist);
+        long sum = 0;
+        int count = 0;
+        int cells = job.indices.NumGridCells;
+        for (int i = 1; i <= n; i++)
+        {
+            int idx = job.indices.CellToIndex(new IntVec3(a.x + dx * i / n, 0, a.z + dz * i / n));
+            if ((uint)idx >= (uint)cells) continue;
+            int c = IndexCost(ref job, idx);
+            if (c >= 10000) continue;
+            sum += math.min(c, 300);
+            count++;
+        }
+        if (count * 4 < n)
+        {
+            return 0f;
+        }
+        float avg = (float)sum / count;
+        return avg;
+    }
+
     [ThreadStatic] private static int[]? stamps;
     [ThreadStatic] private static int generation;
 
@@ -74,6 +120,10 @@ public static class FastSearch
         int num = job.indices.CellToIndex(job.destCell);
         bool flag = job.destRect.Area == 1;
         float hScale = SpeedAware ? math.max(13f, (float)job.moveTicksCardinal) : 13f;
+        if (TerrainAware)
+        {
+            hScale += math.min(TerrainExtra(ref job), hScale * 4f);
+        }
         int num2 = 0;
 
         // InitalizeSearch

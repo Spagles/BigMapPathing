@@ -18,6 +18,19 @@ namespace BigMapPathing;
 /// </summary>
 public static class MapTrims
 {
+    // v0.16.1: the dark "outside the map" planes only matter when the camera can see a map edge.
+    // Measured at ~4.7 ms per frame in winter; on a 1000x1000 map the edge is almost never in view.
+    public static long ClipperSkips;
+    public static bool Clippers_Prefix(Map map, bool __runOriginal)
+    {
+        if (!__runOriginal) return false;
+        if (!BigMapPathingMod.Settings.skipEdgeClippers || map == null) return true;
+        CellRect view = Find.CameraDriver.CurrentViewRect.ExpandedBy(3);
+        if (view.minX <= 0 || view.minZ <= 0 || view.maxX >= map.Size.x - 1 || view.maxZ >= map.Size.z - 1) return true;
+        ClipperSkips++;
+        return false;
+    }
+
     // v0.15: ListerHaulables' rolling "is this stored item in its best storage?" re-check, every N ticks.
     public static bool Haulables_Prefix(bool __runOriginal)
     {
@@ -105,9 +118,29 @@ public static class MapTrims
     }
 
     // Snow and sand: fall, melt and radial melt all go through AddDepth.
-    public static void AddDepth_Prefix(ref float depthToAdd)
+    // v0.16: apply the k ticks' worth as k vanilla-sized steps instead of one k-times-bigger step.
+    // SnowGrid only redraws a map section for a change bigger than 0.15 (otherwise with a 1.25%
+    // chance); one big step crossed that every time and made winter redraw the map ~20x as often.
+    [ThreadStatic] private static bool inDepthRepeat;
+    public static Action<SnowGrid, IntVec3, float>? snowAdd;
+    public static Action<SandGrid, IntVec3, float>? sandAdd;
+
+    public static bool SnowAddDepth_Prefix(SnowGrid __instance, IntVec3 c, float depthToAdd)
     {
-        if (groundScale > 1) depthToAdd *= groundScale;
+        if (groundScale <= 1 || inDepthRepeat || snowAdd == null) return true;
+        inDepthRepeat = true;
+        try { for (int i = 0; i < groundScale; i++) snowAdd(__instance, c, depthToAdd); }
+        finally { inDepthRepeat = false; }
+        return false;
+    }
+
+    public static bool SandAddDepth_Prefix(SandGrid __instance, IntVec3 c, float depthToAdd)
+    {
+        if (groundScale <= 1 || inDepthRepeat || sandAdd == null) return true;
+        inDepthRepeat = true;
+        try { for (int i = 0; i < groundScale; i++) sandAdd(__instance, c, depthToAdd); }
+        finally { inDepthRepeat = false; }
+        return false;
     }
 
     // Terrain heat (vanilla pushes heatPerTick × visit interval per visit).

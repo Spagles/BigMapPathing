@@ -73,7 +73,8 @@ public static class SelfTest
         var s = BigMapPathingMod.Settings;
         Pawn? pawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
         if (pawn == null) { r.Info("path", "no colonist to test with"); return; }
-        bool oldFast = s.fastReset, oldAware = FastSearch.SpeedAware;
+        bool oldFast = s.fastReset, oldAware = FastSearch.SpeedAware, oldTerrain = FastSearch.TerrainAware;
+        double tSum = 0; int tN = 0;
         int same = 0, diff = 0, tested = 0;
         double ratioSum = 0; int ratioN = 0;
         try
@@ -84,20 +85,26 @@ public static class SelfTest
                 IntVec3 b = CellFinder.RandomCell(map);
                 if (!b.Standable(map) || !map.reachability.CanReach(a, b, PathEndMode.OnCell, TraverseParms.For(pawn))) continue;
                 tested++;
+                FastSearch.TerrainAware = false;
                 s.fastReset = false; FastSearch.SpeedAware = false;
                 var v = PathOf(map, a, b, pawn);
                 s.fastReset = true; FastSearch.SpeedAware = false;
                 var f = PathOf(map, a, b, pawn);
                 FastSearch.SpeedAware = true;
                 var aw = PathOf(map, a, b, pawn);
+                FastSearch.TerrainAware = true;
+                var tr = PathOf(map, a, b, pawn);
+                if (v.cost > 0 && tr.cost > 0) { tSum += tr.cost / (double)v.cost; tN++; }
                 if (v.cost == f.cost && v.nodes.SequenceEqual(f.nodes)) same++; else diff++;
                 if (v.cost > 0 && aw.cost > 0) { ratioSum += aw.cost / (double)v.cost; ratioN++; }
             }
         }
-        finally { s.fastReset = oldFast; FastSearch.SpeedAware = oldAware; }
+        finally { s.fastReset = oldFast; FastSearch.SpeedAware = oldAware; FastSearch.TerrainAware = oldTerrain; }
         r.Check("Fast path search reset", diff == 0, $"{same}/{tested} trips identical to vanilla (path and cost)");
         if (ratioN > 0)
             r.Check("Speed-aware estimate (colonist)", ratioSum / ratioN < 1.0001, $"average path cost {ratioSum / ratioN:F4}x vanilla over {ratioN} trips (colonists should stay at 1.0000)");
+        if (tN > 0)
+            r.Check("Terrain-aware estimate (colonist)", tSum / tN < 1.0001, $"average path cost {tSum / tN:F4}x vanilla over {tN} trips (colonists should stay at 1.0000)");
     }
 
     private static (float cost, List<IntVec3> nodes) PathOf(Map map, IntVec3 a, IntVec3 b, Pawn pawn)

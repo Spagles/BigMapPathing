@@ -110,6 +110,27 @@ public static class MapProfiler
         F("weatherManager", "WeatherManagerUpdate");
         F("flecks", "FleckManagerUpdate");
         Profiler.AddAll(h, s, 1, "MapComponentUtility", "MapComponentUpdate", "MapComponentUtility.MapComponentUpdate (all map components)");
+        // v0.16: the rest of MapUpdate, plus other mods' patches on it
+        F("gameConditionManager", "GameConditionManagerDraw");
+        F("temporaryThingDrawer", "Draw");
+        F("waterInfo", "SetTextures");
+        F("avoidGrid", "DebugDrawOnMap");
+        Profiler.AddAll(h, s, 1, "GlobalRendererUtility", "UpdateGlobalShadersParams");
+        Profiler.AddAll(h, s, 1, "PlantFallColors", "SetFallShaderGlobals");
+        Profiler.AddAll(h, s, 1, "MapEdgeClipDrawer", "DrawClippers");
+        Profiler.AddAll(h, s, 2, "MapDrawer", "RegenerateEverythingNow");
+        Profiler.AddAll(h, s, 2, "Section", "RegenerateDirtyLayers", "  Section.RegenerateDirtyLayers (map mesh rebuilds)");
+        try
+        {
+            var info = Harmony.GetPatchInfo(AccessTools.Method(typeof(Map), nameof(Map.MapUpdate)));
+            if (info != null)
+                foreach (var p in info.Prefixes.Concat(info.Postfixes).Concat(info.Finalizers))
+                {
+                    if (p.owner == "gabri.bigmappathing") continue;
+                    Profiler.Add(h, s, 1, $"[patch by {p.owner}] {p.PatchMethod.DeclaringType?.Name}.{p.PatchMethod.Name}", p.PatchMethod);
+                }
+        }
+        catch { }
         Profiler.Finish(s);
     }
 }
