@@ -67,8 +67,54 @@ public static class Patches
                 prefix: new HarmonyMethod(typeof(WildlifeLod), nameof(WildlifeLod.Prefix)) { priority = 1000 });
         });
 
+        // ---- v0.8: map systems ----
+        Try("WindManager.WindManagerTick", () =>
+        {
+            MapTrims.InitWind();
+            harmony.Patch(AccessTools.Method(typeof(WindManager), nameof(WindManager.WindManagerTick)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Wind_Prefix)));
+        });
+        Try("SteadyEnvironmentEffects (ground weather)", () =>
+        {
+            MapTrims.InitGround();
+            harmony.Patch(AccessTools.Method(typeof(RimWorld.SteadyEnvironmentEffects), nameof(RimWorld.SteadyEnvironmentEffects.SteadyEnvironmentEffectsTick)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Steady_Prefix)),
+                finalizer: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Steady_Finalizer)));
+            harmony.Patch(AccessTools.Method(typeof(SnowGrid), nameof(SnowGrid.AddDepth)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.AddDepth_Prefix)));
+            harmony.Patch(AccessTools.Method(typeof(SandGrid), nameof(SandGrid.AddDepth)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.AddDepth_Prefix)));
+            harmony.Patch(AccessTools.Method(typeof(GenTemperature), nameof(GenTemperature.PushHeat), new[] { typeof(IntVec3), typeof(Map), typeof(float) }),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.PushHeat_Prefix)));
+            harmony.Patch(AccessTools.Method(typeof(RimWorld.SteadyEnvironmentEffects), "TryDoDeteriorate"),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Deteriorate_Prefix)));
+        });
+        Try("FreezeManager.DoCellSteadyEffects", () =>
+        {
+            MapTrims.InitFreeze();
+            harmony.Patch(AccessTools.Method(typeof(FreezeManager), nameof(FreezeManager.DoCellSteadyEffects)),
+                prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Freeze_Prefix)));
+        });
+        Try("FishShadowComponent", () => harmony.Patch(AccessTools.Method(typeof(FishShadowComponent), nameof(FishShadowComponent.MapComponentTick)),
+            prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Fish_Prefix))));
+
+        // ---- v0.8: world size + new ideas ----
+        Try("WildAnimalSpawner.DesiredTotalAnimalWeight", () => harmony.Patch(AccessTools.PropertyGetter(typeof(RimWorld.WildAnimalSpawner), "DesiredTotalAnimalWeight"),
+            postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.DesiredAnimalWeight_Postfix))));
+        Try("WildPlantSpawner.CurrentPlantDensityFactor", () => harmony.Patch(AccessTools.PropertyGetter(typeof(RimWorld.WildPlantSpawner), nameof(RimWorld.WildPlantSpawner.CurrentPlantDensityFactor)),
+            postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.PlantDensity_Postfix))));
+        Try("Map.MapPostTick (plant thinning, corpse cleanup)", () => harmony.Patch(AccessTools.Method(typeof(Map), nameof(Map.MapPostTick)),
+            postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.MapPostTick_Postfix))));
+        Try("Deep wildlife LOD (update rate)", () =>
+        {
+            harmony.Patch(AccessTools.PropertyGetter(typeof(Pawn), nameof(Pawn.UpdateRateTicks)),
+                postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.UpdateRate_Postfix)));
+            harmony.Patch(AccessTools.PropertyGetter(typeof(Thing), "MaxTickIntervalRate"),
+                postfix: new HarmonyMethod(typeof(WorldTrims), nameof(WorldTrims.MaxRate_Postfix)));
+        });
+
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.7.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        Log.Message($"[BigMapPathing] v0.8.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

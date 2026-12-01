@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace BigMapPathing;
+
+/// <summary>
+/// v0.8 map-system trims (all toggleable in settings):
+///  - Wind: full recalculation every N ticks; the plant-sway counter still advances every tick.
+///  - Ground weather (SteadyEnvironmentEffects): visits cells 1/k as often, with snow/sand/melt,
+///    terrain heat and item deterioration scaled ×k per visit so the average rates stay the same.
+///  - Freezing (Odyssey FreezeManager): skips dry land cells that can't affect any water or ice.
+///  - Fish shadows: visual only, run every 4th tick.
+/// </summary>
+public static class MapTrims
+{
+    // ---------------- Wind ----------------
+    private static AccessTools.FieldRef<WindManager, Map>? windMapRef;
+    private static AccessTools.FieldRef<WindManager, float>? swayHeadRef;
+    private static List<Material>? plantMaterials;
+
+    public static void InitWind()
+    {
+        windMapRef = AccessTools.FieldRefAccess<WindManager, Map>("map");
+        swayHeadRef = AccessTools.FieldRefAccess<WindManager, float>("plantSwayHead");
+        plantMaterials = AccessTools.Field(typeof(WindManager), "plantMaterials").GetValue(null) as List<Material>;
+    }
+
+    public static bool Wind_Prefix(WindManager __instance)
+    {
+        int n = BigMapPathingMod.Settings.windInterval;
+        if (n <= 1 || windMapRef == null) return true;
+        Map map = windMapRef(__instance);
+        if ((Find.TickManager.TicksGame + map.uniqueID) % n == 0) return true; // full update
+
+        // Per-tick part only: advance the plant sway animation with the cached wind speed.
+        ref float head = ref swayHeadRef!(__instance);
+        if (Prefs.PlantWindSway) head += Mathf.Min(__instance.WindSpeed, 1f);
+        else head = 0f;
+        if (Find.CurrentMap == map && plantMaterials != null)
+        {
+            for (int k = 0; k < plantMaterials.Count; k++) plantMaterials[k].SetFloat(ShaderPropertyIDs.SwayHead, head);
+        }
+        return false;
+    }
+
+    // ---------------- Ground weather ----------------
+    private static AccessTools.FieldRef<SteadyEnvironmentEffects, Map>? steadyMapRef;
+    private static Action<SteadyEnvironmentEffects>? rollForRainFire;
+    private static Action<SteadyEnvironmentEffects, Thing, bool, bool, TerrainDef>? tryDoDeteriorate;
+    [ThreadStatic] private static int groundScale;      // >1 while a scaled steady-effects pass runs
+    [ThreadStatic] private static bool inDeteriorateRepeat;
+
+    public static void InitGround()
+    {
+        steadyMapRef = AccessTools.FieldRefAccess<SteadyEnvironmentEffects, Map>("map");
+        rollForRainFire = AccessTools.MethodDelegate<Action<SteadyEnvironmentEffects>>(AccessTools.Method(typeof(SteadyEnvironmentEffects), "RollForRainFire"));
+        tryDoDeteriorate = AccessTools.MethodDelegate<Action<SteadyEnvironmentEffects, Thing, bool, bool, TerrainDef>>(AccessTools.Method(typeof(SteadyEnvironmentEffects), "TryDoDeteriorate"));
+    }
+
+    public static bool Steady_Prefix(SteadyEnvironmentEffects __instance)
+    {
+        int k = BigMapPathingMod.Settings.groundWeatherFactor;
+        if (k <= 1 || steadyMapRef == null) return true;
+        Map map = steadyMapRef(__instance);
+        int now = Find.TickManager.TicksGame;
+        if ((now + map.uniqueID) % k == 0)
+        {
+            groundScale = k;   // this pass covers k ticks' worth of cells' time: scale effects ×k
+            return true;
+        }
+        // Skipped pass: keep the rain-fire roll on its exact schedule (vanilla: every 97 ticks, 2%).
+        if ((float)now % 97f == 0f && Rand.Chance(0.02f)) rollForRainFire!(__instance);
+        return false;
+    }
+
+    public static Exception? Steady_Finalizer(Exception? __exception)
+    {
+        groundScale = 0;
+        return __exception;
+    }
+
+    // Snow and sand: fall, melt and radial melt all go through AddDepth.
+    public static void AddDepth_Prefix(ref float depthToAdd)
+    {
+        if (groundScale > 1) depthToAdd *= groundScale;
+    }
+
+    // Terrain heat (vanilla pushes heatPerTick × visit interval per visit).
+    public static void PushHeat_Prefix(ref float energy)
+    {
+        if (groundScale > 1) energy *= groundScale;
+    }
+
+    // Item deterioration outdoors is a per-visit chance: roll it k times.
+    public static bool Deteriorate_Prefix(SteadyEnvironmentEffects __instance, Thing t, bool roofed, bool roomUsesOutdoorTemperature, TerrainDef terrain)
+    {
+        if (groundScale <= 1 || inDeteriorateRepeat || tryDoDeteriorate == null) return true;
+        inDeteriorateRepeat = true;
+        try
+        {
+            for (int i = 1; i < groundScale && !t.Destroyed; i++) tryDoDeteriorate(__instance, t, roofed, roomUsesOutdoorTemperature, terrain);
+        }
+        finally { inDeteriorateRepeat = false; }
+        // The original then runs once more if the thing still exists: k rolls in total.
+        return !t.Destroyed;
+    }
+
+    // ---------------- Freezing ----------------
+    private static AccessTools.FieldRef<FreezeManager, Map>? freezeMapRef;
+    private static readonly Dictionary<int, (int tick, bool any)> anyTempTerrain = new();
+
+    public static void InitFreeze()
+    {
+        freezeMapRef = AccessTools.FieldRefAccess<FreezeManager, Map>("map");
+    }
+
+    private static bool MapHasTempTerrain(Map map)
+    {
+        int now = Find.TickManager.TicksGame;
+        if (anyTempTerrain.TryGetValue(map.uniqueID, out var e) && now - e.tick < 2500) return e.any;
+        bool any = false;
+        var tg = map.terrainGrid;
+        int n = map.cellIndices.NumGridCells;
+        for (int i = 0; i < n; i++)
+        {
+            if (tg.TempTerrainAt(i) != null) { any = true; break; }
+        }
+        anyTempTerrain[map.uniqueID] = (now, any);
+        return any;
+    }
+
+    // Vanilla checks temperature and room for every visited cell. Freezing needs water; melting
+    // needs ice within 2.9 cells. Dry land with no temp terrain nearby can never do either.
+    public static bool Freeze_Prefix(FreezeManager __instance, IntVec3 c)
+    {
+        if (!BigMapPathingMod.Settings.freezeWaterOnly || freezeMapRef == null) return true;
+        Map map = freezeMapRef(__instance);
+        if (map == null) return true;
+        if (c.GetTerrain(map).IsWater) return true;
+        var tg = map.terrainGrid;
+        if (tg.TempTerrainAt(c) != null) return true;
+        if (!MapHasTempTerrain(map)) return false;
+        for (int dx = -3; dx <= 3; dx++)
+        for (int dz = -3; dz <= 3; dz++)
+        {
+            var o = new IntVec3(c.x + dx, 0, c.z + dz);
+            if (o.InBounds(map) && tg.TempTerrainAt(o) != null) return true;
+        }
+        return false;
+    }
+
+    // ---------------- Fish shadows ----------------
+    public static bool Fish_Prefix()
+    {
+        return !BigMapPathingMod.Settings.fewerFishShadows || Find.TickManager.TicksGame % 4 == 0;
+    }
+}

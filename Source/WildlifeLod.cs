@@ -38,7 +38,8 @@ public static class WildlifeLod
     private static Map? viewMap;
     private static CellRect viewRect;
 
-    private static bool OnScreen(Pawn p)
+    /// <summary>Is this cell inside the camera view (+4 cells) of the map the player is looking at? Cached per tick.</summary>
+    public static bool IsOnScreen(Map? map, IntVec3 c)
     {
         int now = Find.TickManager.TicksGame;
         if (now != viewRectTick)
@@ -47,8 +48,12 @@ public static class WildlifeLod
             viewMap = Find.CurrentMap;
             viewRect = viewMap != null ? Find.CameraDriver.CurrentViewRect.ExpandedBy(4) : default;
         }
-        return p.Map == viewMap && viewRect.Contains(p.Position);
+        return map != null && map == viewMap && viewRect.Contains(c);
     }
+
+    public static bool IsOnScreen(Pawn p) => IsOnScreen(p.Map, p.Position);
+
+    private static bool OnScreen(Pawn p) => IsOnScreen(p);
 
     /// <summary>Returns null if dormant, otherwise why not. Non-wild-animals return NotSpawnedOrDowned without counting.</summary>
     private static Reject? Check(Pawn p, out bool isWildAnimal, out bool moving)

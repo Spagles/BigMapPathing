@@ -6,16 +6,35 @@ namespace BigMapPathing;
 
 public class BigMapPathingSettings : ModSettings
 {
+    // Exact optimizations
     public bool fastReset = true;
-    public bool writeStats = true;
-    public bool profilePlants = true;
-    public bool profilePawns = true;
     public bool fastListRemove = true;
     public bool fastSpawnedRemove = true;
     public bool fastSpawnedSearch = true;
+
+    // Wildlife LOD
     public bool wildlifeLod = true;
     public int lodInterval = 4;
     public bool lodMoving = true;
+    public int deepWildInterval = 60;
+
+    // Map systems (v0.8)
+    public int windInterval = 10;
+    public int groundWeatherFactor = 4;
+    public bool freezeWaterOnly = true;
+    public bool fewerFishShadows = true;
+
+    // World size (v0.8)
+    public int wildlifePct = 100;
+    public int plantPct = 100;
+    public bool thinExistingPlants = false;
+    public int thinPerTick = 4;
+    public int corpseCleanupDays = 0;
+
+    // Profiling
+    public bool writeStats = true;
+    public bool profilePlants = true;
+    public bool profilePawns = true;
     public bool profileMap = true;
     public bool profileStats = true;
     public bool profileDetail = false;
@@ -23,15 +42,25 @@ public class BigMapPathingSettings : ModSettings
     public override void ExposeData()
     {
         Scribe_Values.Look(ref fastReset, "fastReset", true);
-        Scribe_Values.Look(ref writeStats, "writeStats", true);
-        Scribe_Values.Look(ref profilePlants, "profilePlants", true);
-        Scribe_Values.Look(ref profilePawns, "profilePawns", true);
         Scribe_Values.Look(ref fastListRemove, "fastListRemove", true);
         Scribe_Values.Look(ref fastSpawnedRemove, "fastSpawnedRemove", true);
         Scribe_Values.Look(ref fastSpawnedSearch, "fastSpawnedSearch", true);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
         Scribe_Values.Look(ref lodMoving, "lodMoving", true);
+        Scribe_Values.Look(ref deepWildInterval, "deepWildInterval", 60);
+        Scribe_Values.Look(ref windInterval, "windInterval", 10);
+        Scribe_Values.Look(ref groundWeatherFactor, "groundWeatherFactor", 4);
+        Scribe_Values.Look(ref freezeWaterOnly, "freezeWaterOnly", true);
+        Scribe_Values.Look(ref fewerFishShadows, "fewerFishShadows", true);
+        Scribe_Values.Look(ref wildlifePct, "wildlifePct", 100);
+        Scribe_Values.Look(ref plantPct, "plantPct", 100);
+        Scribe_Values.Look(ref thinExistingPlants, "thinExistingPlants", false);
+        Scribe_Values.Look(ref thinPerTick, "thinPerTick", 4);
+        Scribe_Values.Look(ref corpseCleanupDays, "corpseCleanupDays", 0);
+        Scribe_Values.Look(ref writeStats, "writeStats", true);
+        Scribe_Values.Look(ref profilePlants, "profilePlants", true);
+        Scribe_Values.Look(ref profilePawns, "profilePawns", true);
         Scribe_Values.Look(ref profileMap, "profileMap", true);
         Scribe_Values.Look(ref profileStats, "profileStats", true);
         Scribe_Values.Look(ref profileDetail, "profileDetail", false);
@@ -41,13 +70,16 @@ public class BigMapPathingSettings : ModSettings
 public class BigMapPathingMod : Mod
 {
     public static BigMapPathingSettings Settings = null!;
+    private static Vector2 scroll;
+    private static float viewHeight = 1600f;
+    private static string lastAction = "";
 
     public BigMapPathingMod(ModContentPack content) : base(content)
     {
         Settings = GetSettings<BigMapPathingSettings>();
         var harmony = new Harmony("gabri.bigmappathing");
         try { Patches.Apply(harmony); }
-        catch (System.Exception e) { Log.Error($"[BigMapPathing] Pathfinding patches failed: {e}"); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Patches failed: {e}"); }
         try { PlantProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Plant profiler failed (fixes still active): {e}"); }
         try { MapProfiler.Apply(harmony); }
@@ -60,42 +92,93 @@ public class BigMapPathingMod : Mod
 
     public override string SettingsCategory() => "Big Map Pathing";
 
+    private static int IntSlider(Listing_Standard l, string label, int value, int min, int max, string? tip = null)
+    {
+        Rect r = l.Label(label);
+        if (tip != null) TooltipHandler.TipRegion(r, tip);
+        return (int)System.Math.Round(l.Slider(value, min, max));
+    }
+
+    private static void Header(Listing_Standard l, string text)
+    {
+        l.GapLine();
+        Text.Font = GameFont.Medium;
+        l.Label(text);
+        Text.Font = GameFont.Small;
+    }
+
     public override void DoSettingsWindowContents(Rect inRect)
     {
+        var s = Settings;
+        Rect view = new Rect(0f, 0f, inRect.width - 20f, viewHeight);
+        Widgets.BeginScrollView(inRect, ref scroll, view);
         var l = new Listing_Standard();
-        l.Begin(inRect);
-        l.CheckboxLabeled("Fast search reset (skip the full-map wipe before each path search)", ref Settings.fastReset,
-            "Vanilla clears a node array the size of the whole map before every path search. " +
-            "With this on, only the cells a search actually touches are reset. Paths are identical to vanilla. " +
-            "Turn off to compare against vanilla.");
-        l.CheckboxLabeled("Fast thing removal (instant removal from the map's big thing lists)", ref Settings.fastListRemove,
-            "Vanilla searches lists of every thing / every plant on the map one by one whenever something is removed. " +
-            "With this on, positions are indexed so removal is instant. Same result and order as vanilla. Turn off to compare.");
-        l.CheckboxLabeled("Fast spawned-things search (faster removal from the map's list of every spawned thing)", ref Settings.fastSpawnedSearch,
-            "Vanilla finds the thing with a slow generic equality search over every spawned thing on the map. " +
-            "With this on, it uses a direct reference scan. Same result, same list order. Turn off to compare.");
-        l.CheckboxLabeled("Wildlife LOD (idle off-screen wild animals update less often)", ref Settings.wildlifeLod,
-            "Healthy, calm, still, off-screen wild animals get their full per-tick update once every N ticks. " +
-            "On the other ticks their current job still runs exactly as vanilla; only movement, combat, health, effects and sounds are skipped (none of which apply to them). " +
-            "Anything that happens to them makes them update normally again immediately. Needs, fleeing and other slower checks are not affected.");
-        l.CheckboxLabeled("  Include walking animals (movement still updates every tick)", ref Settings.lodMoving);
-        l.Label($"  Wildlife LOD interval: every {Settings.lodInterval} ticks");
-        Settings.lodInterval = (int)System.Math.Round(l.Slider(Settings.lodInterval, 2f, 10f));
-        l.CheckboxLabeled("Profile map systems (writes BigMapPathing/profile_map.csv, cheap)", ref Settings.profileMap);
-        l.CheckboxLabeled("Profile stat lookups (writes BigMapPathing/profile_stats.csv, small overhead)", ref Settings.profileStats);
-        l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref Settings.profileDetail);
-        l.CheckboxLabeled("Write stats to BigMapPathing/stats.csv every 5 seconds", ref Settings.writeStats);
-        l.CheckboxLabeled("Profile plant ticks (writes BigMapPathing/profile_plants.csv, small overhead)", ref Settings.profilePlants);
-        l.CheckboxLabeled("Profile pawn ticks (writes BigMapPathing/profile_pawns.csv, some overhead)", ref Settings.profilePawns);
-        l.Gap();
-        l.Label("Patch status: " + Patches.Status);
-        l.Label("Plant profiler: " + PlantProfiler.Status);
-        l.Label("Pawn profiler: " + PawnProfiler.Status);
-        l.Label("Stats file: " + Stats.FilePath);
-        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full ticks");
-        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}");
-        l.Label($"Fast removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
-        l.Label($"Searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
+        l.Begin(view);
+
+        Header(l, "Exact optimizations (no gameplay change)");
+        l.CheckboxLabeled("Fast path search reset", ref s.fastReset,
+            "Vanilla clears a node array the size of the whole map before every path search. Only the cells a search touches are reset instead. Identical paths.");
+        l.CheckboxLabeled("Fast thing removal (map thing lists)", ref s.fastListRemove,
+            "Removing anything from the map searched lists of every thing one by one. Positions are indexed instead. Same result and order.");
+        l.CheckboxLabeled("Fast spawned-things search", ref s.fastSpawnedSearch,
+            "Removing a thing from the list of every spawned thing used a slow generic search. A direct reference scan is used instead. Same result and order.");
+        l.CheckboxLabeled("Freezing: skip dry land that can't touch water or ice", ref s.freezeWaterOnly,
+            "Odyssey's freezing/melting checks temperature for ~600 cells per tick on a 1000x1000 map. Dry land with no ice within 3 cells can never freeze or melt anything, so it's skipped.");
+
+        Header(l, "Wildlife level of detail");
+        l.CheckboxLabeled("Wildlife LOD (off-screen calm, healthy wild animals get light updates)", ref s.wildlifeLod,
+            "Off-screen, calm, healthy wild animals get their full per-tick update once every N ticks. On the other ticks their job still runs exactly as vanilla; combat, health, effects, sounds and mod per-tick add-ons are skipped.");
+        l.CheckboxLabeled("  Include walking animals (movement still updates every tick)", ref s.lodMoving);
+        s.lodInterval = IntSlider(l, $"  Full update every {s.lodInterval} ticks", s.lodInterval, 2, 10);
+        s.deepWildInterval = IntSlider(l, $"  Off-screen wild animals: slow updates every {s.deepWildInterval} ticks (vanilla 15)", s.deepWildInterval, 15, 120,
+            "Needs, mood, job expiry and danger checks of off-screen wild animals run every N ticks instead of 15. These updates are time-scaled, so hunger etc. progress at the same rate; they just react up to N ticks later. 15 = off.");
+
+        Header(l, "Map systems");
+        s.windInterval = IntSlider(l, $"Wind: recalculate every {s.windInterval} ticks (1 = vanilla)", s.windInterval, 1, 30,
+            "Wind speed barely changes tick to tick. The plant sway animation still advances every tick.");
+        s.groundWeatherFactor = IntSlider(l, $"Ground weather detail: 1/{s.groundWeatherFactor} as many cells per tick, effects x{s.groundWeatherFactor} (1 = vanilla)", s.groundWeatherFactor, 1, 8,
+            "Snow, sand, melting, terrain heat and outdoor item deterioration visit 600 cells per tick on a 1000x1000 map. Visiting 1/k as often with each visit k times stronger keeps the same average rates, in coarser steps. Filth washing and rare random fires happen slightly less often.");
+        l.CheckboxLabeled("Fewer fish shadows (visual only)", ref s.fewerFishShadows);
+
+        Header(l, "World size (changes the world)");
+        s.wildlifePct = IntSlider(l, $"Wild animal population: {s.wildlifePct}% of vanilla", s.wildlifePct, 10, 100,
+            "The wild animal target grows with map area (~750 animals on 1000x1000). Lower it to have fewer animals. Existing animals aren't removed unless you press the button below; the spawner just stops refilling.");
+        if (Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null)
+        {
+            if (l.ButtonText("Remove excess wild animals now (current map, off-screen, farthest from colony first)"))
+            {
+                int n = WorldTrims.RemoveExcessWildlife(Find.CurrentMap);
+                lastAction = $"Removed {n} wild animals.";
+            }
+        }
+        s.plantPct = IntSlider(l, $"Wild plant density: {s.plantPct}% of vanilla", s.plantPct, 10, 100,
+            "Wild plants regrow to this fraction of vanilla density (~310k plants on 1000x1000). Crops and plants in growing zones or your home area are never touched.");
+        l.CheckboxLabeled("  Gradually thin existing wild plants down to that density", ref s.thinExistingPlants,
+            "Removes a few random off-screen wild plants per tick (outside home area and growing zones, not designated or reserved) until the map reaches the target. Stops by itself.");
+        s.thinPerTick = IntSlider(l, $"  Thinning speed: {s.thinPerTick} plants per tick", s.thinPerTick, 1, 20);
+        l.Label($"  Thinning: {WorldTrims.ThinStatus}. Removed so far: {WorldTrims.PlantsThinned:N0}");
+        s.corpseCleanupDays = IntSlider(l, s.corpseCleanupDays == 0 ? "Old wild animal corpse cleanup: off" : $"Old wild animal corpse cleanup: after {s.corpseCleanupDays} days", s.corpseCleanupDays, 0, 30,
+            "Wild animal corpses older than this, off-screen, outside your home area and not reserved or designated are removed. 0 = off.");
+        l.Label($"  Corpses removed so far: {WorldTrims.CorpsesRemoved:N0}");
+        if (lastAction.Length > 0) l.Label(lastAction);
+
+        Header(l, "Profiling");
+        l.CheckboxLabeled("Write stats.csv every 5 seconds", ref s.writeStats);
+        l.CheckboxLabeled("Profile plant ticks (profile_plants.csv)", ref s.profilePlants);
+        l.CheckboxLabeled("Profile pawn ticks (profile_pawns.csv)", ref s.profilePawns);
+        l.CheckboxLabeled("Profile map systems (profile_map.csv)", ref s.profileMap);
+        l.CheckboxLabeled("Profile stat lookups (profile_stats.csv, small overhead)", ref s.profileStats);
+        l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref s.profileDetail);
+
+        Header(l, "Status");
+        l.Label("Patches: " + Patches.Status);
+        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
+        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0}. Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
+        l.Label("Output folder: " + System.IO.Path.GetDirectoryName(Stats.FilePath));
+
+        viewHeight = l.CurHeight + 40f;
         l.End();
+        Widgets.EndScrollView();
     }
 }
