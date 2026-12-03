@@ -24,7 +24,26 @@ public static class Profiler
     {
         public string Name = "";
         public long Calls, Ticks;
+        public long Alloc; // v0.31: bytes allocated on the main thread inside this timer, this window
+        public long NestThing, NestTimer; // v0.34: other timed calls that ran inside this timer (their overhead is subtracted)
+        public long NestIdle; // v0.34.1: patched-but-untimed passes inside this timer (they cost the same ~96 B)
+        public long Total; // never reset: the hitch catcher diffs it per frame
+        public Scope? Owner;
     }
+
+    // Every slot of every scope, for the hitch catcher. Version bumps when a slot is added.
+    private static readonly List<Slot> all = new();
+    public static int AllVersion;
+    private static Slot Reg(Scope scope, Slot s)
+    {
+        s.Owner = scope;
+        lock (all) { all.Add(s); AllVersion++; }
+        return s;
+    }
+    public static Slot[] AllSlots() { lock (all) return all.ToArray(); }
+
+    /// <summary>Called for every slot with calls in a window, before it is reset (cost by mod).</summary>
+    public static Action<Scope, string, double>? OnFlushSlot;
 
     public sealed class Scope
     {
@@ -54,7 +73,7 @@ public static class Profiler
             {
                 if (!ByCategory.TryGetValue(cat, out var s))
                 {
-                    s = new Slot { Name = Label + (cat.Length > 0 ? " [" + cat + "]" : "") };
+                    s = Reg(Scope, new Slot { Name = Label + (cat.Length > 0 ? " [" + cat + "]" : "") });
                     ByCategory[cat] = s;
                     lock (Scope.Slots) Scope.Slots.Insert(0, s);
                 }
@@ -108,7 +127,7 @@ public static class Profiler
         if (m == null) { scope.missing.Add(label.Trim()); return; }
         try
         {
-            var slot = new Slot { Name = new string(' ', 2 * (depth - 1)) + label };
+            var slot = Reg(scope, new Slot { Name = new string(' ', 2 * (depth - 1)) + label });
             inner[(m, scope.Id)] = slot;
             scope.Slots.Add(slot);
             if (innerPatched.Add(m))
@@ -151,16 +170,60 @@ public static class Profiler
         }
     }
 
+    /// <summary>
+    /// v0.25: time other mods' Harmony patches (prefixes/postfixes/finalizers) on a method. Runs once the
+    /// game has finished loading, so patches applied after this mod loaded are included.
+    /// </summary>
+    public static void AddPatchesOf(Harmony h, Scope scope, int depth, MethodBase? target, string what)
+    {
+        if (target == null) return;
+        LongEventHandler.ExecuteWhenFinished(() =>
+        {
+            try
+            {
+                var info = Harmony.GetPatchInfo(target);
+                if (info == null) return;
+                foreach (var p in info.Prefixes.Concat(info.Postfixes).Concat(info.Finalizers))
+                {
+                    if (p.owner == "gabri.bigmappathing" || p.PatchMethod.DeclaringType?.Assembly == typeof(Profiler).Assembly) continue;
+                    if (innerPatched.Contains(p.PatchMethod)) continue;
+                    Add(h, scope, depth, $"[patch on {what} by {p.owner}] {p.PatchMethod.DeclaringType?.Name}.{p.PatchMethod.Name}", p.PatchMethod);
+                }
+            }
+            catch (Exception e) { Log.Warning($"[BigMapPathing] Profiler: could not time patches on {what}: {e.Message}"); }
+        });
+    }
+
     public static Slot Manual(Scope scope, int depth, string label)
     {
-        var slot = new Slot { Name = new string(' ', 2 * (depth - 1)) + label };
+        var slot = Reg(scope, new Slot { Name = new string(' ', 2 * (depth - 1)) + label });
         scope.Slots.Add(slot);
         return slot;
+    }
+
+    // v0.31: Harmony keeps one __state per patch; time and allocation start travel together.
+    public struct St { public long T, A, NT, NM, NI; }
+
+    // v0.34: counts of timed calls so far (main thread): thing-tick pairs and every other timer pair.
+    [ThreadStatic] public static long CntThing, CntTimer, CntIdle;
+
+    public static void RecordNest(Slot s, in St st)
+    {
+        long nt = CntThing - st.NT, nm = CntTimer - st.NM - 1, ni = CntIdle - st.NI;
+        if (nt > 0) Interlocked.Add(ref s.NestThing, nt);
+        if (nm > 0) Interlocked.Add(ref s.NestTimer, nm);
+        if (ni > 0) Interlocked.Add(ref s.NestIdle, ni);
+    }
+
+    public static void RecordAlloc(Slot s, long bytes)
+    {
+        if (bytes > 0) Interlocked.Add(ref s.Alloc, bytes);
     }
 
     public static void Record(Slot s, long ticks)
     {
         Interlocked.Add(ref s.Ticks, ticks);
+        Interlocked.Add(ref s.Total, ticks);
         Interlocked.Increment(ref s.Calls);
     }
 
@@ -172,9 +235,9 @@ public static class Profiler
 
     // ---------- Harmony handlers ----------
 
-    public static void Root_Prefix(MethodBase __originalMethod, object? __instance, bool __runOriginal, out long __state)
+    public static void Root_Prefix(MethodBase __originalMethod, object? __instance, bool __runOriginal, out St __state)
     {
-        __state = 0;
+        __state = default;
         if (!__runOriginal) return; // skipped by an earlier prefix (e.g. wildlife LOD): not a real tick
         if (!roots.TryGetValue(__originalMethod, out var r)) return;
         if (activeScope == 0)
@@ -193,14 +256,19 @@ public static class Profiler
             return; // a root of another scope running inside this one: not ours
         }
         rootDepth++;
-        __state = Stopwatch.GetTimestamp();
+        __state.NT = CntThing; __state.NM = CntTimer; __state.NI = CntIdle; CntTimer++;
+        __state.A = GC.GetAllocatedBytesForCurrentThread();
+        __state.T = Stopwatch.GetTimestamp();
     }
 
-    public static Exception? Root_Finalizer(MethodBase __originalMethod, long __state, Exception? __exception)
+    public static Exception? Root_Finalizer(MethodBase __originalMethod, St __state, Exception? __exception)
     {
-        if (__state != 0 && roots.TryGetValue(__originalMethod, out var r))
+        if (__state.T != 0 && roots.TryGetValue(__originalMethod, out var r))
         {
-            Record(r.Get(activeCategory ?? ""), Stopwatch.GetTimestamp() - __state);
+            var slot = r.Get(activeCategory ?? "");
+            Record(slot, Stopwatch.GetTimestamp() - __state.T);
+            RecordAlloc(slot, GC.GetAllocatedBytesForCurrentThread() - __state.A);
+            RecordNest(slot, __state);
             if (--rootDepth <= 0)
             {
                 rootDepth = 0;
@@ -211,16 +279,25 @@ public static class Profiler
         return __exception;
     }
 
-    public static void Inner_Prefix(out long __state)
+    public static void Inner_Prefix(out St __state)
     {
-        __state = activeScope != 0 && !innerSuppressed ? Stopwatch.GetTimestamp() : 0;
+        __state = default;
+        if (activeScope != 0 && !innerSuppressed && UnityData.IsInMainThread) // v0.29: drawing timers may also run on worker threads
+        {
+            __state.NT = CntThing; __state.NM = CntTimer; __state.NI = CntIdle; CntTimer++;
+            __state.A = GC.GetAllocatedBytesForCurrentThread();
+            __state.T = Stopwatch.GetTimestamp();
+        }
+        else CntIdle++; // v0.34.1: Harmony still passes __originalMethod to the finalizer (~96 B)
     }
 
-    public static Exception? Inner_Finalizer(MethodBase __originalMethod, long __state, Exception? __exception)
+    public static Exception? Inner_Finalizer(MethodBase __originalMethod, St __state, Exception? __exception)
     {
-        if (__state != 0 && activeScope != 0 && inner.TryGetValue((__originalMethod, activeScope), out var slot))
+        if (__state.T != 0 && activeScope != 0 && inner.TryGetValue((__originalMethod, activeScope), out var slot))
         {
-            Record(slot, Stopwatch.GetTimestamp() - __state);
+            Record(slot, Stopwatch.GetTimestamp() - __state.T);
+            RecordAlloc(slot, GC.GetAllocatedBytesForCurrentThread() - __state.A);
+            RecordNest(slot, __state);
         }
         return __exception;
     }
@@ -244,6 +321,7 @@ public static class Profiler
         scope.lastGameTick = gameTick;
         if (!scope.Enabled()) { Reset(scope); return; }
 
+        AllocBias.EnsureMeasured();
         var inv = CultureInfo.InvariantCulture;
         string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", inv);
         var sb = new StringBuilder();
@@ -253,19 +331,25 @@ public static class Profiler
         {
             long calls = Interlocked.Exchange(ref s.Calls, 0);
             long t = Interlocked.Exchange(ref s.Ticks, 0);
+            long alloc = Interlocked.Exchange(ref s.Alloc, 0);
             if (calls == 0) continue;
+            long nT = Interlocked.Exchange(ref s.NestThing, 0), nM = Interlocked.Exchange(ref s.NestTimer, 0) + Interlocked.Exchange(ref s.NestIdle, 0);
+            alloc = AllocBias.CorrectTimer(alloc, calls, nT, nM); // v0.34: minus the timers' own allocation
             double ms = t * 1000.0 / Stopwatch.Frequency;
-            sb.Append(string.Format(inv, "{0},{1},\"{2}\",{3:F2},{4:F2},{5:F4}\n",
-                now, ticks, s.Name.Replace("\"", "'"), calls / (double)ticks, ms * 1000.0 / calls, ms / ticks));
+            try { OnFlushSlot?.Invoke(scope, s.Name, ms / ticks); } catch { }
+            sb.Append(string.Format(inv, "{0},{1},\"{2}\",{3:F2},{4:F2},{5:F4},{6:F2}\n",
+                now, ticks, s.Name.Replace("\"", "'"), calls / (double)ticks, ms * 1000.0 / calls, ms / ticks, alloc / 1024.0 / ticks));
         }
         try
         {
             if (!scope.headerWritten)
             {
                 scope.headerWritten = true;
+                const string header = "time,gameTicks,step,callsPerTick,avgUs,msPerTick,allocKBPerTick";
+                Stats.RotateIfHeaderChanged(scope.FilePath, header);
                 if (!File.Exists(scope.FilePath))
-                    File.AppendAllText(scope.FilePath, "time,gameTicks,step,callsPerTick,avgUs,msPerTick\n");
-                File.AppendAllText(scope.FilePath, $"# session start {now}\n");
+                    File.AppendAllText(scope.FilePath, header + "\n");
+                File.AppendAllText(scope.FilePath, $"# session start {now}\n# allocKBPerTick: timers' own allocation subtracted ({AllocBias.Describe()})\n");
             }
             File.AppendAllText(scope.FilePath, sb.ToString());
         }

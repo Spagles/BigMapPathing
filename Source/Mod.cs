@@ -15,6 +15,7 @@ public class BigMapPathingSettings : ModSettings
     public int slowPathMs = 0;
     public bool speedAwareHeuristic = true;
     public bool terrainAwareHeuristic = true;
+    public bool longTripColonist = true;
     public bool fastGas = true;
 
     // Wildlife LOD
@@ -46,12 +47,24 @@ public class BigMapPathingSettings : ModSettings
     public bool fastRegionMoves = true;
     public bool fastNearCellSearch = true;
     public bool hostileLod = true;
+    public bool lodDowned = true;
+    public bool adaptiveLod = true;
+    public int autosaveRealMinutes = 10;
+    public bool fastApparelPicks = true;
+    public bool idleIdeoSkip = true;
+    public bool skipEmptySaveGrids = true;
+    public bool gcTuneApplied = false; // v0.30: remembers that the GC tuning button was used
+    public bool gcRelaunch = false; // v0.33: restart once at launch with DOTNET_GCgen0size
+    public bool profileThings = false;
+    public bool profileSpikes = false;
     public bool fastBeauty = true;
     public bool fastStorageCells = true;
     public bool fastMood = true;
     public bool fastWorkScans = true;
     public bool guiTextCache = true;
     public bool skipEdgeClippers = true;
+    public bool skipFullSnow = true;
+    public bool skipOffscreenFlecks = true;
     public int workSkipTicks = 600;
 
     // Profiling
@@ -61,10 +74,15 @@ public class BigMapPathingSettings : ModSettings
     public bool profileMap = false;
     public bool profileStats = false;
     public bool profileDetail = false;
+    public int detailTarget = 0; // v0.29: 0 colonists, 1 hostiles, 2 all other pawns
     public int settingsVersion = 0;
     public bool profileWorld = false;
     public bool profileFrame = false;
     public bool profileCombat = false;
+    public int hitchMs = 0;
+    public bool pathHeatmaps = false;
+    public bool profileEvents = false;
+    public bool profileDiag = false;
     public int haulRecheckInterval = 4;
 
     public override void ExposeData()
@@ -77,6 +95,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref slowPathMs, "slowPathMs", 0);
         Scribe_Values.Look(ref speedAwareHeuristic, "speedAwareHeuristic", true);
         Scribe_Values.Look(ref terrainAwareHeuristic, "terrainAwareHeuristic", true);
+        Scribe_Values.Look(ref longTripColonist, "longTripColonist", true);
         Scribe_Values.Look(ref fastGas, "fastGas", true);
         Scribe_Values.Look(ref aggressiveMothball, "aggressiveMothball", false);
         Scribe_Values.Look(ref superfastMultiplier, "superfastMultiplier", 6);
@@ -88,16 +107,32 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref fastRegionMoves, "fastRegionMoves", true);
         Scribe_Values.Look(ref fastNearCellSearch, "fastNearCellSearch", true);
         Scribe_Values.Look(ref hostileLod, "hostileLod", true);
+        Scribe_Values.Look(ref lodDowned, "lodDowned", true);
+        Scribe_Values.Look(ref adaptiveLod, "adaptiveLod", true);
+        Scribe_Values.Look(ref autosaveRealMinutes, "autosaveRealMinutes", 10);
+        Scribe_Values.Look(ref fastApparelPicks, "fastApparelPicks", true);
+        Scribe_Values.Look(ref idleIdeoSkip, "idleIdeoSkip", true);
+        Scribe_Values.Look(ref skipEmptySaveGrids, "skipEmptySaveGrids", true);
+        Scribe_Values.Look(ref gcTuneApplied, "gcTuneApplied", false);
+        Scribe_Values.Look(ref gcRelaunch, "gcRelaunch", false);
+        Scribe_Values.Look(ref profileThings, "profileThings", false);
+        Scribe_Values.Look(ref profileSpikes, "profileSpikes", false);
         Scribe_Values.Look(ref fastBeauty, "fastBeauty", true);
         Scribe_Values.Look(ref fastStorageCells, "fastStorageCells", true);
         Scribe_Values.Look(ref fastMood, "fastMood", true);
         Scribe_Values.Look(ref fastWorkScans, "fastWorkScans", true);
         Scribe_Values.Look(ref guiTextCache, "guiTextCache", true);
         Scribe_Values.Look(ref skipEdgeClippers, "skipEdgeClippers", true);
+        Scribe_Values.Look(ref skipFullSnow, "skipFullSnow", true);
+        Scribe_Values.Look(ref skipOffscreenFlecks, "skipOffscreenFlecks", true);
         Scribe_Values.Look(ref workSkipTicks, "workSkipTicks", 600);
         Scribe_Values.Look(ref profileWorld, "profileWorld", false);
         Scribe_Values.Look(ref profileFrame, "profileFrame", false);
         Scribe_Values.Look(ref profileCombat, "profileCombat", false);
+        Scribe_Values.Look(ref hitchMs, "hitchMs", 0);
+        Scribe_Values.Look(ref pathHeatmaps, "pathHeatmaps", false);
+        Scribe_Values.Look(ref profileEvents, "profileEvents", false);
+        Scribe_Values.Look(ref profileDiag, "profileDiag", false);
         Scribe_Values.Look(ref haulRecheckInterval, "haulRecheckInterval", 4);
         Scribe_Values.Look(ref wildlifeLod, "wildlifeLod", true);
         Scribe_Values.Look(ref lodInterval, "lodInterval", 4);
@@ -119,6 +154,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref profileMap, "profileMap", false);
         Scribe_Values.Look(ref profileStats, "profileStats", false);
         Scribe_Values.Look(ref profileDetail, "profileDetail", false);
+        Scribe_Values.Look(ref detailTarget, "detailTarget", 0);
         Scribe_Values.Look(ref settingsVersion, "settingsVersion", 0);
     }
 }
@@ -133,6 +169,7 @@ public class BigMapPathingMod : Mod
     public BigMapPathingMod(ModContentPack content) : base(content)
     {
         Settings = GetSettings<BigMapPathingSettings>();
+        GcTuner.MaybeRelaunch(); // v0.33: may restart the game (only if the player turned it on)
         if (Settings.settingsVersion < 2)
         {
             // v0.14.2: profiling is for testing; switch all of it off once for existing installs.
@@ -155,14 +192,33 @@ public class BigMapPathingMod : Mod
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Pawn profiler failed (fixes still active): {e}"); }
         if (Settings.profileFrame) try { MapProfiler.ApplyFrame(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Frame profiler failed (fixes still active): {e}"); }
+        if (Settings.profileSpikes) try { SpikeProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Spike profiler failed (fixes still active): {e}"); }
+        if (Settings.profileSpikes) try { SaveProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Save breakdown failed (fixes still active): {e}"); }
+        if (Settings.profileThings) try { ThingProfiler.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Thing tick timer failed (fixes still active): {e}"); }
         if (Settings.profileCombat) try { CombatProfiler.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Combat profiler failed (fixes still active): {e}"); }
         try { SpeedTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] Game speed patches failed (other fixes still active): {e}"); }
+        // v0.23 diagnostics: the hitch catcher is always installed (it does nothing while its limit is 0);
+        // events and diagnostics only when switched on at startup.
+        try { AutosaveRealTime.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Real-time autosave failed (vanilla autosave still works): {e}"); }
+        if (Settings.hitchMs > 0) try { TickPhases.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Tick phase timers failed (fixes still active): {e}"); }
+        try { Hitches.Apply(harmony); Diagnostics.InitMemory(); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Hitch catcher failed (fixes still active): {e}"); }
+        if (Settings.profileEvents) try { Events.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Event timeline failed (fixes still active): {e}"); }
+        if (Settings.profileDiag) try { Diagnostics.Apply(harmony); }
+        catch (System.Exception e) { Log.Error($"[BigMapPathing] Diagnostics failed (fixes still active): {e}"); }
         try { WorldPawnTrims.Apply(harmony); }
         catch (System.Exception e) { Log.Error($"[BigMapPathing] World profiler / mothballing failed (other fixes still active): {e}"); }
         FastSearch.SpeedAware = Settings.speedAwareHeuristic;
         FastSearch.TerrainAware = Settings.terrainAwareHeuristic;
+        FastSearch.LongTripColonist = Settings.longTripColonist;
         NearCellFast.Enabled = Settings.fastNearCellSearch;
     }
 
@@ -206,6 +262,12 @@ public class BigMapPathingMod : Mod
             "Odyssey's freezing/melting checks temperature and room for ~600 random cells per tick on a 1000x1000 map. Only water, freezable terrain, ice and cells within 3 of ice can ever change, so only those are visited (same order), from a candidate list refreshed every ~250 ticks.");
 
         Header(l, "Colony (ideas from Overclock and WOWGAG)");
+        l.CheckboxLabeled("Faster outfits for new pawns (raids, visitors, traders)", ref s.fastApparelPicks,
+            "New pawns get their clothes one item at a time from every apparel x material combination. Vanilla re-checks every combination and rolls a random number for each one on every pick (~15 ms per pawn with big apparel mod lists). With this on, the checks are done once per outfit and each pick is a single roll. Every item keeps exactly the same chance.");
+        l.CheckboxLabeled("Faster saves: skip empty mod grids", ref s.skipEmptySaveGrids,
+            "Gravship Expanded's vacuum-barrier colors and Combat Extended's muzzle-flash and danger grids write one value per map cell (1,000,000 here) on every save, about 1.8 s together. When a grid holds nothing (default colors, no flash in the last 500 ticks, no danger left), it isn't written; those mods rebuild the same empty grid when loading. Skipped so far: " + SaveTrims.Skipped + " (~" + (SaveTrims.SkippedMsEstimate / 1000.0).ToString("F1") + " s)");
+        l.CheckboxLabeled("Idle ideologies tick rarely", ref s.idleIdeoSkip,
+            "Every ideology ticks all its roles and rituals every tick, including the dozens that belong only to faraway factions. Ideologies held by your faction or by anyone on a map, in a caravan or travelling keep ticking every tick; the rest tick once every 2000 ticks. Skipped so far: " + IdeoTrims.Skipped.ToString("N0"));
         l.CheckboxLabeled("Fast reservation checks", ref s.fastReservations,
             "\"Is this reserved?\" is asked many times per tick and vanilla scans every reservation on the map each time. Unreserved targets (almost all of them) are answered from a set instead. Identical results.");
         l.CheckboxLabeled("Fast pawn steps between regions", ref s.fastRegionMoves,
@@ -224,10 +286,16 @@ public class BigMapPathingMod : Mod
             "Every tick the game re-checks 4 stockpile cells and 4 storage buildings: for each item there, it searches all your storage for a better place (~0.11 ms per tick measured). This only matters when a better spot opens up for an item that's already stored; new, dropped, unforbidden or haul-designated items are still noticed immediately. 1 = vanilla.");
         l.CheckboxLabeled("Don't draw the map-edge shading when no edge is on screen", ref s.skipEdgeClippers,
             "The dark planes outside the map are drawn every frame (measured ~4.7 ms per frame). They're skipped while the camera can't see any map edge, so nothing on screen changes.");
+        l.CheckboxLabeled("Skip snowfall math on cells already full of snow", ref s.skipFullSnow,
+            "While it snows, the game works out a snowfall amount for every outdoor cell it visits, even when the cell already has full snow and can't take any more. Skipping those changes nothing.");
+        l.CheckboxLabeled("Don't create particles off-screen", ref s.skipOffscreenFlecks,
+            "Breath puffs, heat glow, dust, sparks and similar purely visual particles aren't created when they'd appear more than 10 cells outside your view or on a map you're not looking at.");
         l.CheckboxLabeled("UI: cache text measurement", ref s.guiTextCache,
             "Windows and labels measure the same text every frame. Sizes are remembered per font, size, wrapping, text and width. Nothing on screen changes; smoother UI, especially in big lists.");
 
         Header(l, "Game speed");
+        s.autosaveRealMinutes = IntSlider(l, s.autosaveRealMinutes == 0 ? "Autosave: vanilla (every N game days, set in RimWorld's options)" : $"Autosave every {s.autosaveRealMinutes} minutes of real play time (instead of every N game days)", s.autosaveRealMinutes, 0, 60,
+            "Saving this map freezes the game for about 3 seconds. Vanilla autosaves every N game days, and at 450+ TPS a game day only takes about 2 real minutes, so the faster the game runs, the more often it freezes. With this set, the autosave comes every N minutes of unpaused play instead. 0 = vanilla. Permadeath games always use vanilla's rules.");
         s.superfastMultiplier = IntSlider(l, $"Speed 3 (superfast): {s.superfastMultiplier}x = {s.superfastMultiplier * 60} TPS target, {s.superfastMultiplier * 120} when nothing is happening (vanilla 6x)", s.superfastMultiplier, 6, 30,
             "The game never ticks faster than the speed setting. Once your colony simulates faster than that, the spare time is spent drawing extra frames. Raise this to let it run faster. Check speed.csv: if simBusyPct is well below 100, you're held back by this cap.");
         s.ultrafastMultiplier = IntSlider(l, $"Speed 4 (dev ultrafast): {s.ultrafastMultiplier}x = {s.ultrafastMultiplier * 60} TPS target (vanilla 15x)", s.ultrafastMultiplier, 15, 60);
@@ -241,6 +309,9 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Terrain-aware path search estimate (fixes winter / snow stutters)", ref s.terrainAwareHeuristic,
             "Snow, mud, marsh and rubble make every step cost more than the search expects, so long searches flood the whole map again: in winter a trader caravan leaving a 1000x1000 map took ~190 ms per member, every second or two. With this on, the search samples the ground along the straight line to the goal and allows for it. Only visitors, raiders and animals use it; colonists keep vanilla's estimate, so their paths stay the cheapest.");
         FastSearch.TerrainAware = s.terrainAwareHeuristic;
+        l.CheckboxLabeled("Faster long colonist trips (300+ cells, paths ~2-4% longer)", ref s.longTripColonist,
+            "Colonist trips over 300 cells (hauling from the map edge, far mining) could take 25-110 ms to plan, worst in snow. With this on, those trips only: the search allows for the ground cost (using the cheapest 10% of the ground along the way, so roads still get used) and leans 10% harder toward the goal. In testing, planning got 99% cheaper and paths about 2-4% longer. Trips under 300 cells stay exactly vanilla.");
+        FastSearch.LongTripColonist = s.longTripColonist;
         l.CheckboxLabeled("Fast \"reachable cell near a spot\" search (fixes shambler swarm lag)", ref s.fastNearCellSearch,
             "When the game wants a random reachable cell near a spot, vanilla walks every region of the map before picking one nearby. Shambler and other entity swarms do this every tick to pull stragglers back to the group, which cost ~1.5 ms per tick on a 1000x1000 map. With this on, only the regions around the spot are looked at, and the game's own reachability check confirms the pawn can get there.");
         NearCellFast.Enabled = s.fastNearCellSearch;
@@ -251,6 +322,10 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("  Include walking animals (movement still updates every tick)", ref s.lodMoving);
         l.CheckboxLabeled("  Include far-away hostiles (shamblers, raiders, entities)", ref s.hostileLod,
             "Hostile pawns that are off-screen, more than 50 cells from all of your pawns and animals, not fighting, not targeting anyone and not bleeding get the same light updates. Walking stays exact. As soon as one picks a target, gets attacked, starts an attack, comes within 50 cells of your pawns or appears on screen, it gets full updates again.");
+        l.CheckboxLabeled("  Include downed wild animals (e.g. collapsed from the cold)", ref s.lodDowned,
+            "Wild animals lying downed off-screen get the same light updates. Their health still updates every tick, so freezing, healing and dying happen exactly as normal. Bleeding animals still get full updates.");
+        l.CheckboxLabeled("  Stretch light updates while the game can't keep up (TPS-adaptive)", ref s.adaptiveLod,
+            "Once a second the game's real TPS is compared with the speed you picked. If it's clearly behind (under 75%) while the simulation is using most of the time, light updates of far-away animals and hostiles happen less often, in up to 3 steps, and go back to normal once the game catches up. Never at normal speed. Current level: " + Adaptive.Level);
         s.lodInterval = IntSlider(l, $"  Full update every {s.lodInterval} ticks", s.lodInterval, 2, 10);
         s.deepWildInterval = IntSlider(l, $"  Off-screen wild animals: slow updates every {s.deepWildInterval} ticks (vanilla 15)", s.deepWildInterval, 15, 120,
             "Needs, mood, job expiry and danger checks of off-screen wild animals run every N ticks instead of 15. These updates are time-scaled, so hunger etc. progress at the same rate; they just react up to N ticks later. 15 = off.");
@@ -297,6 +372,9 @@ public class BigMapPathingMod : Mod
         }
         if (lastAction.Length > 0) l.Label(lastAction);
 
+        Header(l, "Memory (garbage collector)");
+        GcTuner.DrawRelaunch(l);
+        GcTuner.DrawSettings(l);
         Header(l, "Profiling");
         s.slowPathMs = IntSlider(l, s.slowPathMs == 0 ? "Slow path search log: off" : $"Log path searches slower than {s.slowPathMs} ms to slow_paths.csv", s.slowPathMs, 0, 100);
         l.Label($"  Slow searches logged: {SlowPathLog.Logged:N0}");
@@ -309,7 +387,20 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Profile world ticks + world pawn census (profile_world.csv, world_pawns.csv)", ref s.profileWorld);
         l.CheckboxLabeled("Profile per-frame map update incl. lighting (profile_frame.csv)", ref s.profileFrame);
         l.CheckboxLabeled("Profile turrets and combat (profile_combat.csv)", ref s.profileCombat);
-        l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on; times colonists only)", ref s.profileDetail);
+        s.hitchMs = IntSlider(l, s.hitchMs == 0 ? "Hitch catcher: off" : $"Hitch catcher: log every single tick (or drawing/UI pause) slower than {s.hitchMs} ms to hitches.csv", s.hitchMs, 0, 250);
+        l.Label("  Breaks each hitch down by the timers of the profilers that are on, every part of the game tick (profile_ticks.csv) and any single thing whose tick took 2 ms or more. Turning it on needs a restart. Hitches caught: " + Hitches.Caught.ToString("N0"));
+        l.CheckboxLabeled("Slow path heat maps (pictures in the heatmaps folder; needs the slow path log above)", ref s.pathHeatmaps,
+            "For slow searches (at most one every 2 seconds), saves a picture of the map: orange = cells the search explored, yellow = reached, white = path, green = start, magenta = goal, black = impassable, blue = water, grey = snow. Keeps the newest 60. Written: " + PathHeatmap.Written.ToString("N0"));
+        l.CheckboxLabeled("Rare spike timers (profile_spikes.csv: new pawns and outfits, quests and item checks, incidents, map generation, saving; saves.csv: what each save spends its time on)", ref s.profileSpikes,
+            "Times one-off heavy work that happens outside the normal map and pawn updates, so the hitch catcher can name it, and breaks every save down by map part, kind of thing and component. Restart required.");
+        l.CheckboxLabeled("Thing tick timer (profile_things.csv: the cost of each kind of ticking thing)", ref s.profileThings,
+            "Every 5 seconds: how long each kind of thing (by def: buildings, turrets, items, pawns, mod buildings...) spent ticking, with things held inside others counted separately. Times every ticking thing, so it slows the game a little. Restart required.");
+        l.CheckboxLabeled("Event timeline (events.csv: letters, incidents, cold snaps, weather, raids and groups)", ref s.profileEvents);
+        l.CheckboxLabeled("Diagnostics (diag.csv: memory, garbage collection, pawn census, map rebuilds; work_searches.csv; mods.csv)", ref s.profileDiag,
+            "Every 5 seconds: memory allocated and garbage collections, pawn counts by kind and how many get light updates, region rebuilds, each colonist's job searches (and how many found nothing), and the cost of each mod summed from the profiler timers that are on.");
+        l.CheckboxLabeled("Detailed profiling timers (restart required, slows the game while on)", ref s.profileDetail);
+        if (s.profileDetail && l.ButtonText("Detailed timers measure: " + PawnProfiler.TargetName(s.detailTarget) + " (click to change; takes effect at once)"))
+            s.detailTarget = (s.detailTarget + 1) % 3;
 
         Header(l, "Self-test");
         if (Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null)

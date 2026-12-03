@@ -67,8 +67,11 @@ public static class SpeedTrims
 
     public static Exception? Tick_Finalizer(long __state, Exception? __exception)
     {
-        simTicks += Stopwatch.GetTimestamp() - __state;
+        long dt = Stopwatch.GetTimestamp() - __state;
+        simTicks += dt;
         ticksCounted++;
+        Hitches.NoteTick(dt);
+        Adaptive.NoteTick(dt);
         return __exception;
     }
 
@@ -76,6 +79,7 @@ public static class SpeedTrims
     {
         frames++;
         ticksInFrames += __instance.TicksThisFrame;
+        Adaptive.Frame(__instance);
     }
 
     // Called from Stats.MaybeFlush (main thread, every ~5 s).

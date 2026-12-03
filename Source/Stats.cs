@@ -9,6 +9,21 @@ namespace BigMapPathing;
 
 public static class Stats
 {
+    /// <summary>v0.31: a CSV whose columns changed is moved aside (name_before-YYYYMMDD-HHMM.csv) so old and new rows don't mix.</summary>
+    public static void RotateIfHeaderChanged(string path, string header)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            string? first;
+            using (var r = new StreamReader(path)) first = r.ReadLine();
+            if (first == header) return;
+            string aside = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "_before-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".csv");
+            if (!File.Exists(aside)) File.Move(path, aside);
+        }
+        catch (Exception e) { Log.Warning($"[BigMapPathing] Could not move old {path} aside: {e.Message}"); }
+    }
+
     private const double FlushSeconds = 5.0;
 
     // Window counters (reset on each flush).
@@ -98,6 +113,11 @@ public static class Stats
         Profiler.FlushAll(gameTick);
         StatProfiler.Flush(gameTick);
         try { SlowPathLog.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] slow path log: {e.Message}", 77140402); }
+        try { PathHeatmap.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] heat maps: {e.Message}", 77140414); }
+        try { Hitches.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] hitches: {e.Message}", 77140415); }
+        try { Events.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] events: {e.Message}", 77140416); }
+        if (BigMapPathingMod.Settings.profileThings) try { ThingProfiler.Flush(gameTick); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] thing timer: {e.Message}", 77140422); }
+        if (BigMapPathingMod.Settings.profileDiag) try { Diagnostics.Flush(); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] diagnostics: {e.Message}", 77140417); }
         try { SpeedTrims.Flush(tps); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] speed: {e.Message}", 77140406); }
         try { WorldPawnTrims.MaybeCensus(gameTick); } catch (Exception e) { Log.ErrorOnce($"[BigMapPathing] world census: {e.Message}", 77140404); }
 

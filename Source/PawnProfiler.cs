@@ -4,6 +4,7 @@ using System.Reflection;
 using HarmonyLib;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace BigMapPathing;
 
@@ -28,6 +29,18 @@ public static class PawnProfiler
         return player ? "colony other" : "other";
     }
 
+    public static string TargetName(int t) => t == 1 ? "hostile pawns" : t == 2 ? "all non-colonist pawns" : "colonists";
+
+    private static bool Measured(Pawn p)
+    {
+        switch (BigMapPathingMod.Settings.detailTarget)
+        {
+            case 1: { var f = Faction.OfPlayerSilentFail; return f != null && !p.IsColonist && p.HostileTo(f); }
+            case 2: return !p.IsColonist;
+            default: return p.IsColonist;
+        }
+    }
+
     public static void Apply(Harmony h)
     {
         var s = Scope = Profiler.NewScope("pawns", "profile_pawns.csv", () => BigMapPathingMod.Settings.profilePawns);
@@ -35,7 +48,8 @@ public static class PawnProfiler
 
         // Roots, split by pawn category.
         // With detailed profiling on, inner timers measure colonists only (that's what we're looking into).
-        Func<object?, bool>? colonistsOnly = BigMapPathingMod.Settings.profileDetail ? (o => o is Pawn p && p.IsColonist) : null;
+        // v0.29: which pawns the inner timers measure is switchable in game (colonists / hostiles / all others).
+        Func<object?, bool>? colonistsOnly = BigMapPathingMod.Settings.profileDetail ? (o => o is Pawn p && Measured(p)) : null;
         Profiler.AddRoot(h, s, "Pawn.Tick", AccessTools.Method(typeof(Pawn), "Tick"), Category, colonistsOnly);
         Profiler.AddRoot(h, s, "Pawn.TickInterval", AccessTools.Method(typeof(Pawn), "TickInterval"), Category, colonistsOnly);
         Profiler.AddRoot(h, s, "Pawn.TickRare", AccessTools.Method(typeof(Pawn), nameof(Pawn.TickRare)), Category, colonistsOnly);
@@ -58,6 +72,9 @@ public static class PawnProfiler
         All(1, "StoreUtility", "TryFindBestBetterStoreCellFor", "[idea] StoreUtility.TryFindBestBetterStoreCellFor (hauling)");
         All(1, "SituationalThoughtHandler", "UpdateAllMoodThoughts", "[idea] SituationalThoughtHandler.UpdateAllMoodThoughts");
         All(1, "RCellFinder", "TryFindBestExitSpot", "[idea] RCellFinder.TryFindBestExitSpot (pawns leaving)");
+        All(1, "PawnUtility", "EnemiesAreNearby", "[idea] PawnUtility.EnemiesAreNearby (100-tick enemy scan)");
+        All(1, "JobGiver_GetFood", "TryGiveJob", "[idea] JobGiver_GetFood.TryGiveJob (food search)");
+        All(1, "WorkGiver_DoBill", "TryFindBestBillIngredients", "[idea] WorkGiver_DoBill.TryFindBestBillIngredients (bill ingredients)");
         All(1, "CellFinder", "TryFindRandomReachableCellNearPosition", "[idea] CellFinder.TryFindRandomReachableCellNearPosition (swarms)");
 
         if (!BigMapPathingMod.Settings.profileDetail)
@@ -65,6 +82,14 @@ public static class PawnProfiler
             Profiler.Finish(s);
             return; // roots only: cheap enough to leave on
         }
+
+        // v0.34: time of the measured pawns' whole Tick / TickInterval split by the job they're doing
+        // (sleeping, idle, hauling, fighting...), to see which jobs make colonist ticks expensive.
+        jobScope = s;
+        h.Patch(AccessTools.Method(typeof(Pawn), "Tick"), prefix: new HarmonyMethod(typeof(PawnProfiler), nameof(Job_Prefix)) { priority = Priority.First - 2 },
+            finalizer: new HarmonyMethod(typeof(PawnProfiler), nameof(Job_Finalizer)) { priority = Priority.Last + 2 });
+        h.Patch(AccessTools.Method(typeof(Pawn), "TickInterval"), prefix: new HarmonyMethod(typeof(PawnProfiler), nameof(Job_Prefix)) { priority = Priority.First - 2 },
+            finalizer: new HarmonyMethod(typeof(PawnProfiler), nameof(JobI_Finalizer)) { priority = Priority.Last + 2 });
 
         // ---- Pawn.Tick (every tick) ----
         All(1, "ThingWithComps", "Tick", "ThingWithComps.Tick (comps)");
@@ -93,10 +118,20 @@ public static class PawnProfiler
         All(1, "BloodRainUtility", "BloodRainTick");
         All(1, "Sustainer", "Maintain", "Sustainer.Maintain (sounds)");
         All(1, "PawnRenderer", "EffectersTick");
+        All(1, "Pawn_DrawTracker", "DrawTrackerTick");
+        All(1, "Pawn_RotationTracker", "RotationTrackerTick");
+        All(1, "Pawn_CallTracker", "CallTrackerTick");
+        All(1, "Pawn_MindState", "MindStateTick");
+        All(2, "HediffSet", "DirtyCache");
 
         // ---- Pawn.TickInterval (every few ticks, animals every 15) ----
         All(1, "ThingWithComps", "TickInterval", "ThingWithComps.TickInterval (comps)");
         All(1, "Pawn_JobTracker", "JobTrackerTickInterval");
+        // v0.25: other mods' patches on the pawn tick paths (a 30-47 ms colonist job-tracker tick was untimed).
+        Profiler.AddPatchesOf(h, s, 2, AccessTools.Method(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.JobTrackerTickInterval)), "JobTrackerTickInterval");
+        Profiler.AddPatchesOf(h, s, 2, AccessTools.Method(typeof(Pawn_JobTracker), "CheckForJobOverride"), "CheckForJobOverride");
+        Profiler.AddPatchesOf(h, s, 1, AccessTools.Method(typeof(Pawn), "TickInterval"), "Pawn.TickInterval");
+        Profiler.AddPatchesOf(h, s, 1, AccessTools.Method(typeof(Pawn), "Tick"), "Pawn.Tick");
         All(1, "Pawn_HealthTracker", "HealthTickInterval");
         All(1, "Pawn_MindState", "MindStateTickInterval");
         All(1, "Pawn_CarryTracker", "CarryHandsTickInterval");
@@ -154,5 +189,36 @@ public static class PawnProfiler
         All(2, "JobUtility", "TryStartErrorRecoverJob");
 
         Profiler.Finish(s);
+    }
+
+    private static Profiler.Scope? jobScope;
+    private static readonly System.Collections.Generic.Dictionary<string, Profiler.Slot> jobSlots = new();
+
+    public static void Job_Prefix(Pawn __instance, bool __runOriginal, out Profiler.St __state)
+    {
+        __state = default;
+        if (!__runOriginal || jobScope == null || !jobScope.Enabled() || !UnityData.IsInMainThread) return;
+        try { if (!Measured(__instance)) return; } catch { return; }
+        __state.NT = Profiler.CntThing; __state.NM = Profiler.CntTimer; __state.NI = Profiler.CntIdle; Profiler.CntTimer++;
+        __state.A = GC.GetAllocatedBytesForCurrentThread();
+        __state.T = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+
+    public static Exception? Job_Finalizer(Pawn __instance, Profiler.St __state, Exception? __exception) => JobRecord(__instance, __state, __exception, "Tick");
+    public static Exception? JobI_Finalizer(Pawn __instance, Profiler.St __state, Exception? __exception) => JobRecord(__instance, __state, __exception, "TickInterval");
+
+    private static Exception? JobRecord(Pawn p, Profiler.St st, Exception? ex, string what)
+    {
+        if (st.T == 0 || jobScope == null) return ex;
+        long dt = System.Diagnostics.Stopwatch.GetTimestamp() - st.T;
+        long da = GC.GetAllocatedBytesForCurrentThread() - st.A;
+        string job = p?.CurJobDef?.defName ?? "(no job)";
+        string key = what + "|" + job + "|" + BigMapPathingMod.Settings.detailTarget;
+        if (!jobSlots.TryGetValue(key, out var slot))
+            jobSlots[key] = slot = Profiler.Manual(jobScope, 1, $"by job: Pawn.{what} while {job} [{TargetName(BigMapPathingMod.Settings.detailTarget)}]");
+        Profiler.Record(slot, dt);
+        Profiler.RecordAlloc(slot, da);
+        Profiler.RecordNest(slot, st);
+        return ex;
     }
 }

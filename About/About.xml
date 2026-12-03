@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.19.0</modVersion>
+  <modVersion>0.34.1</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -40,6 +40,26 @@ v0.6:
 - Wildlife LOD: healthy, calm, still, off-screen wild animals get their full per-tick update every N ticks (default 4). On the other ticks their job still runs exactly as vanilla; only movement/combat/health/effects/sounds are skipped. They return to full updates the moment anything changes.
 - v0.7: Wildlife LOD also covers off-screen walking wild animals (movement still updates every tick). New profiles: map systems and mod map components (profile_map.csv), stat lookups per stat (profile_stats.csv).
 - v0.8: map-system trims (wind, ground weather, freezing, fish shadows), deep LOD for off-screen wildlife, and optional world-size sliders (wild animal population, wild plant density with gradual thinning, old corpse cleanup).
+- v0.34.1: allocation numbers also discount untimed profiler passes.
+- v0.34.0: allocation numbers corrected for the timers own overhead; pawn ticks split by job.
+- v0.33.0: optional restart at launch with a larger memory cleanup threshold (Memory section).
+- v0.32.0: thing tick timer also times every comp tick (finds what makes doors allocate).
+- v0.31.1: garbage collector tuning also raises the gen0 maximum budget.
+- v0.31.0: profilers also measure memory allocated by each timer and each kind of ticking thing.
+- v0.30.0: garbage collector tuning button (Memory section of the settings).
+- v0.29.0: detailed pawn timers can measure hostiles; GC settings logged at startup.
+- v0.28.0: faster saves: empty Gravship/CE map grids are not written (~1.8 s per save).
+- v0.27.1: fix: v0.26/v0.27 broke game startup (outfit patch touched the outfit generator too early).
+- v0.27.0: idle ideologies tick rarely; new thing tick timer (profile_things.csv) and save breakdown (saves.csv).
+- v0.26.0: faster outfit generation for new pawns (raids, visitors, traders); same odds.
+- v0.25.2: fixed our own ~45 ms hitch every ~1.5 s (whole-map plant count in plant thinning).
+- v0.25.1: more timers: tile mutators, other mods' patches on map and pawn ticks, path-cost upkeep per source.
+- v0.25.0: autosave by real play time (default every 10 minutes); hitch catcher logs only slow single ticks or drawing pauses; tick phase and slow-thing timers; save timers.
+- v0.24.0: TPS-adaptive light updates; rare spike timers (new pawns, outfits, quests, incidents, saving).
+- v0.23.0: new profilers: hitch catcher, slow path heat maps, event timeline, diagnostics (memory/GC, pawn census, map rebuilds, job searches, cost by mod).
+- v0.22.0: downed wild animals (e.g. collapsed from the cold) get light updates off-screen; health still exact.
+- v0.21.0: winter trims: no snowfall math on full-snow cells; no particles created off-screen.
+- v0.20.0: faster long colonist trips (300+ cells): ground-aware estimate plus a 10% lean toward the goal; paths about 2-4% longer, shorter trips exactly vanilla.
 - v0.19.0: hostile LOD: far-away, off-screen hostiles that are not fighting get light updates (like wildlife LOD).
 - v0.18.0: fast "reachable cell near a spot" search: shambler and other entity swarms no longer walk the whole region map every tick.
 - v0.17.1: terrain-aware estimate no longer applies to colonists (their paths stay the cheapest).

@@ -77,6 +77,7 @@ public static class SlowPathLog
         int thr = BigMapPathingMod.Settings.slowPathMs;
         if (thr <= 0 || ms < thr) return;
         requests.TryGetValue(new Key(job.start, job.destCell), out var info);
+        try { PathHeatmap.Capture(ref job, ms, expanded, info?.who ?? "unknown", info?.map); } catch { }
         slow.Enqueue(new Rec
         {
             time = DateTime.Now, ms = ms, start = job.start, dest = job.destCell, destArea = job.destRect.Area,

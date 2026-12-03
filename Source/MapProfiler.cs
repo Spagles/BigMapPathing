@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Verse;
+using RimWorld;
 
 namespace BigMapPathing;
 
@@ -63,6 +64,29 @@ public static class MapProfiler
         F("flecks", "FleckManagerTick");
         F("effecterMaintainer", "EffecterMaintainerTick");
         Profiler.AddAll(h, s, 1, "MapComponentUtility", "MapComponentTick", "MapComponentUtility.MapComponentTick (all map components)");
+        // v0.25: the rest of MapPostTick: tile mutators (map features like glaciers, caves, coasts),
+        // the debug drawer, and other mods' patches on the map tick.
+        F("debugDrawer", "DebugDrawerTick");
+        foreach (Type t in typeof(TileMutatorWorker).AllSubclassesNonAbstract().OrderBy(t => t.FullName))
+        {
+            MethodInfo? m = null;
+            try { m = t.GetMethod("Tick", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly); }
+            catch { }
+            if (m != null) Profiler.Add(h, s, 1, $"{t.Name}.Tick (tile mutator) [{t.Assembly.GetName().Name}]", m);
+        }
+        // v0.25: path-cost upkeep per data source (GatherData jumped to 220 ms/s during a shambler fight).
+        Profiler.AddAll(h, s, 2, typeof(PathFinderMapData), "GatherData", "  PathFinderMapData.GatherData (path-cost upkeep)");
+        foreach (Type t in GenTypes.AllTypes.Where(t => typeof(IPathFinderDataSource).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface && !t.ContainsGenericParameters).OrderBy(t => t.FullName))
+        {
+            MethodInfo? m = null;
+            try { m = t.GetMethod("UpdateIncrementally", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly); }
+            catch { }
+            if (m != null) Profiler.Add(h, s, 3, $"    {t.Name}.UpdateIncrementally [{t.Assembly.GetName().Name}]", m);
+        }
+        Profiler.AddPatchesOf(h, s, 1, AccessTools.Method(typeof(Map), nameof(Map.MapPostTick)), "MapPostTick");
+        // Our own map-tick work too (it was the hidden 45 ms hitch until v0.25.2).
+        Profiler.Add(h, s, 1, "[BigMapPathing] plant thinning + corpse cleanup (MapPostTick postfix)", AccessTools.Method(typeof(WorldTrims), nameof(WorldTrims.MapPostTick_Postfix)));
+        Profiler.AddPatchesOf(h, s, 1, AccessTools.Method(typeof(Map), nameof(Map.MapPreTick)), "MapPreTick");
 
         // Each map component type that overrides MapComponentTick, vanilla and modded.
         foreach (Type t in typeof(MapComponent).AllSubclassesNonAbstract().OrderBy(t => t.FullName))
@@ -103,6 +127,30 @@ public static class MapProfiler
         F("mapDrawer", "MapMeshDrawerUpdate_First");
         F("mapDrawer", "DrawMapMesh");
         F("dynamicDrawManager", "DrawDynamicThings");
+        // v0.29: inside DrawDynamicThings (1.43 s frame when 101 shamblers arrived): first-time graphics setup per pawn.
+        Profiler.AddAll(h, s, 2, "DynamicDrawManager", "PreDrawVisibleThings", "  DynamicDrawManager.PreDrawVisibleThings");
+        Profiler.AddAll(h, s, 2, "DynamicDrawManager", "ComputeCulledThings", "  DynamicDrawManager.ComputeCulledThings");
+        Profiler.AddAll(h, s, 2, "DynamicDrawManager", "DrawSilhouettes", "  DynamicDrawManager.DrawSilhouettes");
+        Profiler.AddAll(h, s, 3, "PawnRenderTree", "EnsureInitialized", "    PawnRenderTree.EnsureInitialized (first-time pawn graphics)");
+        Profiler.AddAll(h, s, 3, "PawnRenderTree", "SetupDynamicNodes", "    PawnRenderTree.SetupDynamicNodes");
+        Profiler.AddAll(h, s, 3, "PawnRenderer", "EnsureGraphicsInitialized", "    PawnRenderer.EnsureGraphicsInitialized");
+        Profiler.AddAll(h, s, 3, "PawnRenderer", "RenderPawnAt", "    PawnRenderer.RenderPawnAt");
+        Profiler.AddAll(h, s, 3, "PawnRenderer", "RenderCache", "    PawnRenderer.RenderCache (portraits/cached renders)");
+        try
+        {
+            foreach (var (t, m) in new[] { ("PawnRenderTree", "EnsureInitialized"), ("PawnRenderTree", "SetupDynamicNodes"), ("PawnRenderer", "EnsureGraphicsInitialized"), ("PawnRenderer", "RenderPawnAt") })
+            {
+                var mi = AccessTools.Method(AccessTools.TypeByName(t), m);
+                var info = mi == null ? null : Harmony.GetPatchInfo(mi);
+                if (info == null) continue;
+                foreach (var p in info.Prefixes.Concat(info.Postfixes).Concat(info.Finalizers))
+                {
+                    if (p.owner == "gabri.bigmappathing") continue;
+                    Profiler.Add(h, s, 4, $"      [patch by {p.owner}] {t}.{m}: {p.PatchMethod.DeclaringType?.Name}.{p.PatchMethod.Name}", p.PatchMethod);
+                }
+            }
+        }
+        catch { }
         F("designationManager", "DrawDesignations");
         F("overlayDrawer", "DrawAllOverlays");
         F("flecks", "FleckManagerDraw");

@@ -159,9 +159,25 @@ public static class Patches
                 prefix: new HarmonyMethod(typeof(MapTrims), nameof(MapTrims.Haulables_Prefix))));
 
         Try("CellFinder.TryFindRandomReachableCellNearPosition (swarm stragglers)", () => NearCellFast.Apply(harmony));
+        Try("PawnApparelGenerator (faster outfit picks)", () => ApparelFast.Apply(harmony));
+        Try("Ideo.IdeoTick (idle ideologies)", () => IdeoTrims.Apply(harmony));
+        Try("Mod grids on save (skip empty)", () => SaveTrims.Apply(harmony));
+        Try("SteadyEnvironmentEffects.AddFallenSnowAt (full snow)", () => WinterTrims.Apply(harmony));
+        Try("FleckManager.CreateFleck (off-screen particles)", () => WinterTrims.ApplyFlecks(harmony));
 
         Status = failed.Count == 0 ? $"all {ok.Count} patches OK" : $"{ok.Count} OK, FAILED: {string.Join(", ", failed)}";
-        Log.Message($"[BigMapPathing] v0.19.0 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
+        // v0.29: show the garbage collector's settings once (to check RimWorld.runtimeconfig.json GC changes took effect).
+        try
+        {
+            var cfg = GC.GetConfigurationVariables();
+            var parts = new List<string>();
+            foreach (var kv in cfg) parts.Add(kv.Key + "=" + Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture));
+            parts.Sort(StringComparer.Ordinal);
+            Log.Message($"[BigMapPathing] GC: server {System.Runtime.GCSettings.IsServerGC}, latency {System.Runtime.GCSettings.LatencyMode}; " + string.Join(", ", parts));
+        }
+        catch (Exception e) { Log.Message($"[BigMapPathing] GC settings unavailable: {e.Message}"); }
+        try { Log.Message("[BigMapPathing] " + GcTuner.StartupStatus() + "; restart-with-variable: " + GcTuner.RelaunchStatus); } catch { }
+        Log.Message($"[BigMapPathing] v0.34.1 loaded. {Status}. Fast reset: {BigMapPathingMod.Settings.fastReset}. Fast list removal: {BigMapPathingMod.Settings.fastListRemove}. Fast spawned search: {BigMapPathingMod.Settings.fastSpawnedSearch}. Wildlife LOD: {BigMapPathingMod.Settings.wildlifeLod} (every {BigMapPathingMod.Settings.lodInterval}). Stats: {Stats.FilePath}");
     }
 
     // Runs on job worker threads.

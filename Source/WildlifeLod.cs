@@ -27,7 +27,7 @@ namespace BigMapPathing;
 /// </summary>
 public static class WildlifeLod
 {
-    public static long LightTicks, LightTicksMoving, FullTicks, HostileLightTicks;
+    public static long LightTicks, LightTicksMoving, FullTicks, HostileLightTicks, DownedLightTicks;
     public const int HostileFarCells = 50;
 
     // Positions of spawned player-faction pawns on each map, refreshed once per tick (hostile LOD).
@@ -86,7 +86,7 @@ public static class WildlifeLod
     public static Profiler.Slot? SlotLight, SlotLightMoving, SlotHostile;
 
     // Why animals were not dormant (diagnostics, counted only for wild animals).
-    public enum Reject { OnScreen, Moving, Stance, Hurt, MentalState, Selected, NotSpawnedOrDowned, Flying, Burning }
+    public enum Reject { OnScreen, Moving, Stance, Hurt, MentalState, Selected, NotSpawnedOrDowned, Flying, Burning, Downed }
     public static readonly Profiler.Slot?[] RejectSlots = new Profiler.Slot?[System.Enum.GetValues(typeof(Reject)).Length];
 
     private static int viewRectTick = -1;
@@ -119,7 +119,20 @@ public static class WildlifeLod
         var race = p.RaceProps;
         if (race == null || !race.Animal) return Reject.NotSpawnedOrDowned;
         isWildAnimal = true;
-        if (!p.Spawned || p.Dead || p.Downed) return Reject.NotSpawnedOrDowned;
+        if (!p.Spawned || p.Dead) return Reject.NotSpawnedOrDowned;
+        if (p.Downed)
+        {
+            // v0.22: downed wild animals (on a glacier: mostly collapsed from hypothermia) lie still,
+            // so they get light ticks too. HealthTick still runs every tick in the light tick, so
+            // freezing, healing and dying stay exact; only bleeding ones get full ticks.
+            if (!BigMapPathingMod.Settings.lodDowned) return Reject.Downed;
+            if (p.health.hediffSet.BleedRateTotal > 0f) return Reject.Hurt;
+            if (p.IsBurning()) return Reject.Burning;
+            if (Find.Selector.IsSelected(p)) return Reject.Selected;
+            if (OnScreen(p)) return Reject.OnScreen;
+            DownedLightTicks++;
+            return null;
+        }
         if (p.pather == null) return Reject.Moving;
         if (p.pather.Moving)
         {
@@ -173,6 +186,7 @@ public static class WildlifeLod
 
         int n = BigMapPathingMod.Settings.lodInterval;
         if (n < 2) n = 2;
+        n *= Adaptive.LodFactor; // v0.24: stretched while the game is clearly behind its speed target
         if ((Find.TickManager.TicksGame + p.thingIDNumber) % n == 0)
         {
             FullTicks++;

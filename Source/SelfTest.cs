@@ -49,6 +49,8 @@ public static class SelfTest
         T("Text cache", () => TextSizes(r));
         T("Edge-first plants", () => Plants(map, r));
         T("Reachable cell near a spot", () => NearCells(map, rng, r));
+        T("Outfit pick odds", () => { var (ok, d) = ApparelFast.Check(); r.Check("Outfit pick odds", ok, d); });
+        T("Empty save grid checks", () => { var (ok, d) = SaveTrims.Check(); if (d != null) r.Check("Empty save grid checks", ok, d); });
         T("Counters", () => Counters(r));
         return Finish(r);
 
@@ -74,8 +76,8 @@ public static class SelfTest
         var s = BigMapPathingMod.Settings;
         Pawn? pawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
         if (pawn == null) { r.Info("path", "no colonist to test with"); return; }
-        bool oldFast = s.fastReset, oldAware = FastSearch.SpeedAware, oldTerrain = FastSearch.TerrainAware;
-        double tSum = 0; int tN = 0;
+        bool oldFast = s.fastReset, oldAware = FastSearch.SpeedAware, oldTerrain = FastSearch.TerrainAware, oldLong = FastSearch.LongTripColonist;
+        double tSum = 0; int tN = 0, longN = 0; double longSum = 0, longMax = 0;
         int same = 0, diff = 0, tested = 0;
         double ratioSum = 0; int ratioN = 0;
         try
@@ -86,26 +88,33 @@ public static class SelfTest
                 IntVec3 b = CellFinder.RandomCell(map);
                 if (!b.Standable(map) || !map.reachability.CanReach(a, b, PathEndMode.OnCell, TraverseParms.For(pawn))) continue;
                 tested++;
-                FastSearch.TerrainAware = false;
+                FastSearch.TerrainAware = false; FastSearch.LongTripColonist = false;
                 s.fastReset = false; FastSearch.SpeedAware = false;
                 var v = PathOf(map, a, b, pawn);
                 s.fastReset = true; FastSearch.SpeedAware = false;
                 var f = PathOf(map, a, b, pawn);
                 FastSearch.SpeedAware = true;
                 var aw = PathOf(map, a, b, pawn);
-                FastSearch.TerrainAware = true;
+                FastSearch.TerrainAware = true; FastSearch.LongTripColonist = true;
                 var tr = PathOf(map, a, b, pawn);
-                if (v.cost > 0 && tr.cost > 0) { tSum += tr.cost / (double)v.cost; tN++; }
+                if (v.cost > 0 && tr.cost > 0)
+                {
+                    double q = tr.cost / (double)v.cost;
+                    if (Math.Max(Math.Abs(a.x - b.x), Math.Abs(a.z - b.z)) >= FastSearch.LongTripCells) { longSum += q; longN++; longMax = Math.Max(longMax, q); }
+                    else { tSum += q; tN++; }
+                }
                 if (v.cost == f.cost && v.nodes.SequenceEqual(f.nodes)) same++; else diff++;
                 if (v.cost > 0 && aw.cost > 0) { ratioSum += aw.cost / (double)v.cost; ratioN++; }
             }
         }
-        finally { s.fastReset = oldFast; FastSearch.SpeedAware = oldAware; FastSearch.TerrainAware = oldTerrain; }
+        finally { s.fastReset = oldFast; FastSearch.SpeedAware = oldAware; FastSearch.TerrainAware = oldTerrain; FastSearch.LongTripColonist = oldLong; }
         r.Check("Fast path search reset", diff == 0, $"{same}/{tested} trips identical to vanilla (path and cost)");
         if (ratioN > 0)
             r.Check("Speed-aware estimate (colonist)", ratioSum / ratioN < 1.0001, $"average path cost {ratioSum / ratioN:F4}x vanilla over {ratioN} trips (colonists should stay at 1.0000)");
         if (tN > 0)
-            r.Check("Terrain-aware estimate (colonist)", tSum / tN < 1.0001, $"average path cost {tSum / tN:F4}x vanilla over {tN} trips (colonists should stay at 1.0000)");
+            r.Check("Terrain-aware estimate (colonist, under 300 cells)", tSum / tN < 1.0001, $"average path cost {tSum / tN:F4}x vanilla over {tN} trips (should stay at 1.0000)");
+        if (longN > 0)
+            r.Check("Long-trip estimate (colonist, 300+ cells)", longSum / longN < 1.05, $"average path cost {longSum / longN:F4}x vanilla over {longN} trips, worst {longMax:F4}x (average should stay under 1.05)");
     }
 
     private static (float cost, List<IntVec3> nodes) PathOf(Map map, IntVec3 a, IntVec3 b, Pawn pawn)
@@ -320,9 +329,9 @@ public static class SelfTest
 
     private static void Counters(Report r)
     {
-        r.Info("Counters", $"wildlife light ticks {WildlifeLod.LightTicks + WildlifeLod.LightTicksMoving:N0}, hostile light ticks {WildlifeLod.HostileLightTicks:N0}, path searches {Stats.LifetimeSearches:N0} (fast {Stats.LifetimeFast:N0}), " +
+        r.Info("Counters", $"wildlife light ticks {WildlifeLod.LightTicks + WildlifeLod.LightTicksMoving:N0}, hostile light ticks {WildlifeLod.HostileLightTicks:N0}, downed-animal light ticks {WildlifeLod.DownedLightTicks:N0}, path searches {Stats.LifetimeSearches:N0} (fast {Stats.LifetimeFast:N0}), " +
             $"reservations answered fast {ReservationIndex.FastAnswers:N0}, region moves skipped {ColonyFast.RegionMovesSkipped:N0}, beauty cached {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}, " +
             $"full storage cells skipped {ColonyFast.StoreHits:N0}, work candidates rejected early {ColonyFast.WorkPrechecksRejected:N0}, text cached {TextCache.Hits:N0}/{TextCache.Misses:N0}, " +
-            $"gas ticks {FastGas.Ticks:N0}, ice ticks {FastIce.Ticks:N0}, plants thinned {WorldTrims.PlantsThinned:N0}, corpses removed {WorldTrims.CorpsesRemoved:N0}, spawned removals {FastSpawnedRemove.FastRemovals:N0}, near-cell searches {NearCellFast.FastCalls:N0}");
+            $"gas ticks {FastGas.Ticks:N0}, ice ticks {FastIce.Ticks:N0}, plants thinned {WorldTrims.PlantsThinned:N0}, corpses removed {WorldTrims.CorpsesRemoved:N0}, spawned removals {FastSpawnedRemove.FastRemovals:N0}, near-cell searches {NearCellFast.FastCalls:N0}, outfit picks {ApparelFast.Picks:N0}, idle ideology ticks skipped {IdeoTrims.Skipped:N0}, empty save grids skipped {SaveTrims.Skipped:N0}, full-snow skips {WinterTrims.SnowSkips:N0}, off-screen particles skipped {WinterTrims.FleckSkips:N0}");
     }
 }

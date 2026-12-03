@@ -1,0 +1,43 @@
+{
+  "runtimeOptions": {
+    "tfm": "net10.0",
+    "includedFrameworks": [
+      {
+        "name": "Microsoft.NETCore.App",
+        "version": "10.0.15-waylithclr.dev"
+      }
+    ],
+    "configProperties": {
+      "WaylithClr.AssemblyNameRedirects": "UnityEngine*=UnityStubs;Unity.Newtonsoft.Json=;Unity.*=UnityStubs;Assembly-CSharp-firstpass=UnityStubs;0PrepatcherAPI=RimWorldWaylith.PrepatcherCompat;PrepatcherImpl=RimWorldWaylith.PrepatcherCompat;Prestarter=RimWorldWaylith.PrepatcherCompat;0PrepatcherDataAssembly=RimWorldWaylith.PrepatcherCompat",
+      "WaylithClr.FieldInjection": true,
+      "WaylithClr.FieldInjectionGCDescReserve": 4,
+      "WaylithClr.LaxAssemblyBinding": true,
+      "WaylithClr.SkipAccessChecks": true,
+      "WaylithClr.LaxDynamicMethodAttributes": true,
+      "WaylithClr.AllowInitOnlyStaticWrites": true,
+      "WaylithClr.LaxCallvirt": true,
+      "WaylithClr.LaxAssemblyArchitecture": true,
+      "WaylithClr.LaxTypeRefResolution": true,
+      "WaylithClr.LaxMemberSignatures": true,
+      "WaylithClr.DynamicMethodOwnerIsDeclaringType": true,
+      "WaylithClr.CatchableAccessViolations": true,
+      "WaylithClr.JitNoInlinePatchableIntoDynamicMethods": true,
+      "WaylithClr.JitPatchableAssemblies": "Assembly-CSharp",
+      "WaylithClr.LaxInterfaceDispatch": true,
+      "WaylithClr.IsolatedLoadsResolveByName": true,
+      "WaylithClr.LaxPrivateFieldNames": true,
+      "WaylithClr.MonoStringHashCode": true,
+      "WaylithClr.MonoFloatFormatPrecision": true,
+      "WaylithClr.LaxInheritedFieldRefs": true,
+      "WaylithClr.MissingAssemblyTypeLoadException": true,
+      "System.Runtime.DbgCrashHandler": "Waylith.CrashHandler.exe",
+      "System.Runtime.DbgEnableMiniDump": true,
+      "System.Runtime.DbgMiniDumpType": 3,
+      "System.Runtime.EnableCrashReport": true,
+      "System.Runtime.DbgMiniDumpName": "${USERPROFILE}/AppData/LocalLow/Ludeon Studios/RimWorld by Ludeon Studios/Crashes/.pending/%p/crash.dmp",
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": true,
+      "System.GC.Gen0Size": 134217728
+    }
+  }
+}

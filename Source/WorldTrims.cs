@@ -153,7 +153,10 @@ public static class WorldTrims
         if (!thin.TryGetValue(map.uniqueID, out var st)) thin[map.uniqueID] = st = new ThinState();
 
         int now = Find.TickManager.TicksGame;
-        if (now - st.lastCheckTick >= 600)
+        // v0.25.2: CurrentWholeMapNumDesiredPlants walks every cell of the map (~45 ms on 1000x1000). It ran
+        // every 600 ticks (every ~1.5 s at 450 TPS) and was the "50 ms MapPostTick" hitch. Edge-first mode
+        // never uses the answer; even-thinning mode now asks every 5000 ticks.
+        if (!s.plantEdgeFirst && now - st.lastCheckTick >= 5000)
         {
             st.lastCheckTick = now;
             float desired = map.wildPlantSpawner.CurrentWholeMapNumDesiredPlants;
@@ -304,13 +307,13 @@ public static class WorldTrims
     // Pawn.UpdateRateTicks (animals: 15) decides how often TickInterval runs; MaxTickIntervalRate caps it (15).
     public static void UpdateRate_Postfix(Pawn __instance, ref int __result)
     {
-        int deep = BigMapPathingMod.Settings.deepWildInterval;
+        int deep = (int)(BigMapPathingMod.Settings.deepWildInterval * Adaptive.DeepFactor);
         if (deep > __result && DeepEligible(__instance)) __result = deep;
     }
 
     public static void MaxRate_Postfix(Thing __instance, ref int __result)
     {
-        int deep = BigMapPathingMod.Settings.deepWildInterval;
+        int deep = (int)(BigMapPathingMod.Settings.deepWildInterval * Adaptive.DeepFactor);
         if (deep > __result && __instance is Pawn p && DeepEligible(p)) __result = deep;
     }
 }
