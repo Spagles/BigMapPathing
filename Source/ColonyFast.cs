@@ -278,7 +278,7 @@ public static class ColonyFast
         if (__result || !S.fastStorageCells || map == null) return;
         var cs = For(map);
         int idx = map.cellIndices.CellToIndex(c);
-        if (cs.store[idx] == 1 && Fresh(cs, idx, cs.storeAt[idx], cs.storeTick[idx], StoreMaxAge)) return;
+        if (cs.store[idx] != 0 && Fresh(cs, idx, cs.storeAt[idx], cs.storeTick[idx], StoreMaxAge)) return;
         cs.store[idx] = BlockedForEverything(c, map) ? (byte)1 : (byte)2;
         cs.storeAt[idx] = cs.counter;
         cs.storeTick[idx] = Find.TickManager.TicksGame;
