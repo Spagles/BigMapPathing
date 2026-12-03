@@ -7,7 +7,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.12 GUI (WOWGAG idea): Text.CalcSize / Text.CalcHeight strip rich-text tags (a new string each
+/// v0.12 GUI: Text.CalcSize / Text.CalcHeight strip rich-text tags (a new string each
 /// time) and run the font's text layout on every call, and the UI asks for the same labels' sizes
 /// every frame. Results are remembered per (font style, font size, word wrap, text, width).
 /// Measuring the same text with the same style always gives the same size, so nothing on screen changes.

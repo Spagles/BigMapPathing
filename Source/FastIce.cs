@@ -10,7 +10,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.11 ice (Odyssey freezing/melting; idea from Overclock's "iceSteadyFast", taken further).
+/// v0.11 ice (Odyssey freezing/melting).
 /// TempTerrainManager.Tick visits Area x 0.0006 cells per tick (600 on 1000x1000) in random order and
 /// checks temperature and room for each, although only water and cells near ice can ever change.
 /// This keeps a bitset of candidate cells (water, freezable terrain, ice, and cells whose 7x7

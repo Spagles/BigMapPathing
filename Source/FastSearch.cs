@@ -41,7 +41,7 @@ public static class FastSearch
     public const int TerrainMinDistance = 40;
 
     /// <summary>
-    /// v0.20 long-trip estimate for colonists. Trips over 300 cells (Pick Up And Haul runs to the
+    /// v0.20 long-trip estimate for colonists. Trips over 300 cells (hauling mods run to the
     /// map edge, mining trips) checked 100k-550k cells and took 25-110 ms. For those trips only,
     /// the estimate adds the 10th-percentile ground cost sampled along the straight line (so a few
     /// rough patches or a stretch of river don't inflate it, and a shoveled road still gets used)

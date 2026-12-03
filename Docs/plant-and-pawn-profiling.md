@@ -20,4 +20,3 @@
 
 ## World pawns
 - 0 alive / 27 mothballed on this save; world tick ~0.1 ms. Aggressive mothballing (v0.10, opt-in) exists for long campaigns.
-- Reviewed: Placebo (XML: every HediffDef alwaysAllowMothball), Performance Esmolas (whitelist postfix on DefPreventingMothball).

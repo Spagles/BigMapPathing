@@ -190,7 +190,7 @@ public static class GcTuner
         }
     }
 
-    // ---- v0.33: relaunch with the GC environment variable (idea: Prepatcher/Prestarter run before the game proper) ----
+    // ---- v0.33: relaunch with the GC environment variable ----
     // The gen0 minimum budget (GCgen0size) is read only from the environment when the runtime starts, so the mod
     // restarts the game once, early in loading, with DOTNET_GCgen0size set. A guard variable stops loops.
     public const string EnvVar = "DOTNET_GCgen0size";

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using RimWorld;
 using HarmonyLib;
 using UnityEngine;
 using Verse;
@@ -69,6 +71,7 @@ public class BigMapPathingSettings : ModSettings
 
     // Profiling
     public bool writeStats = false;
+    public bool writeSpeed = false; // v0.35: speed.csv on its own switch
     public bool profilePlants = false;
     public bool profilePawns = false;
     public bool profileMap = false;
@@ -149,6 +152,7 @@ public class BigMapPathingSettings : ModSettings
         Scribe_Values.Look(ref thinPerTick, "thinPerTick", 4);
         Scribe_Values.Look(ref corpseCleanupDays, "corpseCleanupDays", 0);
         Scribe_Values.Look(ref writeStats, "writeStats", false);
+        Scribe_Values.Look(ref writeSpeed, "writeSpeed", false);
         Scribe_Values.Look(ref profilePlants, "profilePlants", false);
         Scribe_Values.Look(ref profilePawns, "profilePawns", false);
         Scribe_Values.Look(ref profileMap, "profileMap", false);
@@ -162,8 +166,9 @@ public class BigMapPathingSettings : ModSettings
 public class BigMapPathingMod : Mod
 {
     public static BigMapPathingSettings Settings = null!;
-    private static Vector2 scroll;
-    private static float viewHeight = 3000f;
+    private static Vector2 scroll, scroll2;
+    private static float viewHeight = 3000f, viewHeight2 = 1500f;
+    private static int tab; // v0.35: 0 optimizations, 1 profiling & logs
     private static string lastAction = "";
 
     public BigMapPathingMod(ModContentPack content) : base(content)
@@ -242,11 +247,24 @@ public class BigMapPathingMod : Mod
     public override void DoSettingsWindowContents(Rect inRect)
     {
         var s = Settings;
-        Rect view = new Rect(0f, 0f, inRect.width - 20f, viewHeight);
-        Widgets.BeginScrollView(inRect, ref scroll, view);
+        // v0.35: two tabs: the optimizations, and everything for measuring (profilers and logs).
+        Rect body = new Rect(inRect.x, inRect.y + 32f, inRect.width, inRect.height - 32f);
+        var tabs = new List<TabRecord>
+        {
+            new TabRecord("Optimizations", () => tab = 0, tab == 0),
+            new TabRecord("Profiling & logs", () => tab = 1, tab == 1),
+        };
+        TabDrawer.DrawTabs(body, tabs);
+        Rect inner = body.ContractedBy(6f);
+        ref Vector2 sc = ref (tab == 0 ? ref scroll : ref scroll2);
+        float vh = tab == 0 ? viewHeight : viewHeight2;
+        Rect view = new Rect(0f, 0f, inner.width - 20f, vh);
+        Widgets.BeginScrollView(inner, ref sc, view);
         var l = new Listing_Standard { maxOneColumn = true }; // without this, rows past the view's height wrapped into an off-screen second column
         l.Begin(view);
 
+        if (tab == 0)
+        {
         Header(l, "Exact optimizations (no gameplay change)");
         l.CheckboxLabeled("Fast path search reset", ref s.fastReset,
             "Vanilla clears a node array the size of the whole map before every path search. Only the cells a search touches are reset instead. Identical paths.");
@@ -261,11 +279,11 @@ public class BigMapPathingMod : Mod
         l.CheckboxLabeled("Freezing: only visit water and cells near ice", ref s.freezeWaterOnly,
             "Odyssey's freezing/melting checks temperature and room for ~600 random cells per tick on a 1000x1000 map. Only water, freezable terrain, ice and cells within 3 of ice can ever change, so only those are visited (same order), from a candidate list refreshed every ~250 ticks.");
 
-        Header(l, "Colony (ideas from Overclock and WOWGAG)");
+        Header(l, "Colony");
         l.CheckboxLabeled("Faster outfits for new pawns (raids, visitors, traders)", ref s.fastApparelPicks,
             "New pawns get their clothes one item at a time from every apparel x material combination. Vanilla re-checks every combination and rolls a random number for each one on every pick (~15 ms per pawn with big apparel mod lists). With this on, the checks are done once per outfit and each pick is a single roll. Every item keeps exactly the same chance.");
         l.CheckboxLabeled("Faster saves: skip empty mod grids", ref s.skipEmptySaveGrids,
-            "Gravship Expanded's vacuum-barrier colors and Combat Extended's muzzle-flash and danger grids write one value per map cell (1,000,000 here) on every save, about 1.8 s together. When a grid holds nothing (default colors, no flash in the last 500 ticks, no danger left), it isn't written; those mods rebuild the same empty grid when loading. Skipped so far: " + SaveTrims.Skipped + " (~" + (SaveTrims.SkippedMsEstimate / 1000.0).ToString("F1") + " s)");
+            "Some mods keep map grids (vacuum-barrier roof colors, muzzle-flash light, danger) that write one value per map cell (1,000,000 here) on every save, about 1.8 s together. When a grid holds nothing (default colors, no flash in the last 500 ticks, no danger left), it isn't written; those mods rebuild the same empty grid when loading. Skipped so far: " + SaveTrims.Skipped + " (~" + (SaveTrims.SkippedMsEstimate / 1000.0).ToString("F1") + " s)");
         l.CheckboxLabeled("Idle ideologies tick rarely", ref s.idleIdeoSkip,
             "Every ideology ticks all its roles and rituals every tick, including the dozens that belong only to faraway factions. Ideologies held by your faction or by anyone on a map, in a caravan or travelling keep ticking every tick; the rest tick once every 2000 ticks. Skipped so far: " + IdeoTrims.Skipped.ToString("N0"));
         l.CheckboxLabeled("Fast reservation checks", ref s.fastReservations,
@@ -375,11 +393,41 @@ public class BigMapPathingMod : Mod
         Header(l, "Memory (garbage collector)");
         GcTuner.DrawRelaunch(l);
         GcTuner.DrawSettings(l);
-        Header(l, "Profiling");
+        Header(l, "Self-test");
+        if (Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null)
+        {
+            if (l.ButtonText("Run self-test now (checks every optimization against vanilla on this map, writes selftest.txt)"))
+                SelfTest.Run();
+        }
+        else l.Label("Load a save to run the self-test.");
+        if (SelfTest.LastSummary.Length > 0) l.Label(SelfTest.LastSummary);
+
+        Header(l, "Status");
+        l.Label("Patches: " + Patches.Status);
+        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
+        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
+        l.Label($"Work searches: {WorkSkip.Skipped:N0} work types skipped, {WorkSkip.Remembered:N0} remembered, memory reset by player orders {WorkSkip.Clears:N0} times");
+        l.Label($"Reservations answered without scanning: {ReservationIndex.FastAnswers:N0}. Region moves skipped: {ColonyFast.RegionMovesSkipped:N0}. Beauty cells cached/computed: {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}. Full storage cells skipped: {ColonyFast.StoreHits:N0}. Work candidates rejected before path check: {ColonyFast.WorkPrechecksRejected:N0}. Text sizes cached/measured: {TextCache.Hits:N0}/{TextCache.Misses:N0}");
+        l.Label($"Fast ice: {FastIce.Ticks:N0} ticks, {FastIce.Visits:N0} cells visited, {FastIce.WarmSkips:N0} skipped (too warm to freeze)");
+        l.Label($"Fast gas grid: {(FastGas.Owner.Length > 0 ? "handled by " + FastGas.Owner + ", " : "")}{FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
+        l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
+        }
+        else
+        {
+        Header(l, "Profiling and logs");
+        l.Label("Everything on this page is for measuring; none of it makes the game faster. Profilers that are unticked here are not installed at all after a restart, so they cost nothing.");
+        if (l.ButtonText("Turn off all logging and profilers"))
+        {
+            s.writeStats = s.writeSpeed = s.profilePlants = s.profilePawns = s.profileMap = s.profileStats = s.profileWorld = false;
+            s.profileFrame = s.profileCombat = s.pathHeatmaps = s.profileSpikes = s.profileThings = s.profileEvents = s.profileDiag = s.profileDetail = false;
+            s.slowPathMs = 0; s.hitchMs = 0;
+            Messages.Message("Big Map Pathing: all logging and profilers off. Restart the game to remove the profilers completely.", MessageTypeDefOf.NeutralEvent, false);
+        }
         s.slowPathMs = IntSlider(l, s.slowPathMs == 0 ? "Slow path search log: off" : $"Log path searches slower than {s.slowPathMs} ms to slow_paths.csv", s.slowPathMs, 0, 100);
         l.Label($"  Slow searches logged: {SlowPathLog.Logged:N0}");
-        l.Label("Profilers that are unticked here are not installed at all after a restart, so they cost nothing.");
-        l.CheckboxLabeled("Write stats.csv and speed.csv every 5 seconds", ref s.writeStats);
+        l.CheckboxLabeled("Speed log (speed.csv every 5 seconds: TPS, FPS, how busy the simulation is)", ref s.writeSpeed,
+            "Cheap: one line every 5 seconds. Shows real TPS, so it's the one to keep on when comparing speed with the profilers off.");
+        l.CheckboxLabeled("Path search stats (stats.csv every 5 seconds)", ref s.writeStats);
         l.CheckboxLabeled("Profile plant ticks (profile_plants.csv)", ref s.profilePlants);
         l.CheckboxLabeled("Profile pawn ticks (profile_pawns.csv)", ref s.profilePawns);
         l.CheckboxLabeled("Profile map systems (profile_map.csv)", ref s.profileMap);
@@ -402,27 +450,10 @@ public class BigMapPathingMod : Mod
         if (s.profileDetail && l.ButtonText("Detailed timers measure: " + PawnProfiler.TargetName(s.detailTarget) + " (click to change; takes effect at once)"))
             s.detailTarget = (s.detailTarget + 1) % 3;
 
-        Header(l, "Self-test");
-        if (Current.ProgramState == ProgramState.Playing && Find.CurrentMap != null)
-        {
-            if (l.ButtonText("Run self-test now (checks every optimization against vanilla on this map, writes selftest.txt)"))
-                SelfTest.Run();
-        }
-        else l.Label("Load a save to run the self-test.");
-        if (SelfTest.LastSummary.Length > 0) l.Label(SelfTest.LastSummary);
-
-        Header(l, "Status");
-        l.Label("Patches: " + Patches.Status);
-        l.Label($"Wildlife LOD: {WildlifeLod.LightTicks:N0} light ticks (still), {WildlifeLod.LightTicksMoving:N0} (walking), {WildlifeLod.FullTicks:N0} full");
-        l.Label($"Fast spawned-thing removals: {FastSpawnedRemove.FastRemovals:N0} ({FastSpawnedRemove.UnorderedRemovals:N0} instant). Fast list removals: {FastListRemove.FastHits:N0}, index rebuilds: {FastListRemove.Rebuilds:N0}");
-        l.Label($"Work searches: {WorkSkip.Skipped:N0} work types skipped, {WorkSkip.Remembered:N0} remembered, memory reset by player orders {WorkSkip.Clears:N0} times");
-        l.Label($"Reservations answered without scanning: {ReservationIndex.FastAnswers:N0}. Region moves skipped: {ColonyFast.RegionMovesSkipped:N0}. Beauty cells cached/computed: {ColonyFast.BeautyHits:N0}/{ColonyFast.BeautyMisses:N0}. Full storage cells skipped: {ColonyFast.StoreHits:N0}. Work candidates rejected before path check: {ColonyFast.WorkPrechecksRejected:N0}. Text sizes cached/measured: {TextCache.Hits:N0}/{TextCache.Misses:N0}");
-        l.Label($"Fast ice: {FastIce.Ticks:N0} ticks, {FastIce.Visits:N0} cells visited, {FastIce.WarmSkips:N0} skipped (too warm to freeze)");
-        l.Label($"Fast gas grid: {(FastGas.Owner.Length > 0 ? "handled by " + FastGas.Owner + ", " : "")}{FastGas.Ticks:N0} ticks, {FastGas.Visits:N0} gas cells visited. Extra world pawns mothballed: {WorldPawnTrims.ExtraMothballed:N0}");
-        l.Label($"Path searches since launch: {Stats.LifetimeSearches:N0} (fast: {Stats.LifetimeFast:N0})");
         l.Label("Output folder: " + System.IO.Path.GetDirectoryName(Stats.FilePath));
+        }
 
-        viewHeight = l.CurHeight + 40f;
+        if (tab == 0) viewHeight = l.CurHeight + 40f; else viewHeight2 = l.CurHeight + 40f;
         l.End();
         Widgets.EndScrollView();
     }

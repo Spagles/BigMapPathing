@@ -2,8 +2,8 @@
 
 ## Environment
 - Game: 1.7 beta on Waylith engine. Runs on a custom .NET 10 CoreCLR (`10.0.15-waylithclr.dev`), with Unity APIs stubbed (`UnityStubs.dll`). Modern JIT, real threads, SIMD available.
-- Harmony is supported (runtime config has lax dynamic-method flags; Harmony mod lists 1.7). Prepatcher compat shim present.
-- 96 active mods. Pathing-relevant: Combat Extended, Pick Up And Haul, Project RimFactory (+Drones), Deep And Deeper, Mines 2.0, Vanilla Gravship Expanded, GrimWorld 40k, Dubs Performance Analyzer.
+- Harmony is supported (runtime config has lax dynamic-method flags; Harmony mod lists 1.7).
+- Tested with ~96 active mods, including several that add hauling, combat and map-wide automation.
 
 ## Decompiled source
 - Clean ILSpy export (net10.0, C# 14) at `D:\Rimworld Mod claude project Decompiled files 1.7 beta`.

@@ -8,7 +8,7 @@ using Verse.AI;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.12 reservations (Overclock idea). ReservationManager keeps every reservation on the map in one
+/// v0.12 reservations. ReservationManager keeps every reservation on the map in one
 /// list and scans all of it for every "is this reserved?" question, many times per tick. Almost all
 /// of those questions are about targets nobody has reserved. This keeps the set of reserved targets
 /// (rebuilt whenever the list changes, detected through List's internal version number) and answers

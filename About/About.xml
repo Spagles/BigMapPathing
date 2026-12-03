@@ -3,7 +3,7 @@
   <name>Big Map Pathing (Experimental)</name>
   <author>gabri, Claude</author>
   <packageId>gabri.bigmappathing</packageId>
-  <modVersion>0.34.1</modVersion>
+  <modVersion>0.35.1</modVersion>
   <supportedVersions>
     <li>1.7</li>
   </supportedVersions>
@@ -40,6 +40,8 @@ v0.6:
 - Wildlife LOD: healthy, calm, still, off-screen wild animals get their full per-tick update every N ticks (default 4). On the other ticks their job still runs exactly as vanilla; only movement/combat/health/effects/sounds are skipped. They return to full updates the moment anything changes.
 - v0.7: Wildlife LOD also covers off-screen walking wild animals (movement still updates every tick). New profiles: map systems and mod map components (profile_map.csv), stat lookups per stat (profile_stats.csv).
 - v0.8: map-system trims (wind, ground weather, freezing, fish shadows), deep LOD for off-screen wildlife, and optional world-size sliders (wild animal population, wild plant density with gradual thinning, old corpse cleanup).
+- v0.35.1: wording cleanup.
+- v0.35.0: lighter profilers (no garbage per timed call); settings split into Optimizations and Profiling &amp; logs tabs; speed log on its own switch; one button turns off all logging.
 - v0.34.1: allocation numbers also discount untimed profiler passes.
 - v0.34.0: allocation numbers corrected for the timers own overhead; pawn ticks split by job.
 - v0.33.0: optional restart at launch with a larger memory cleanup threshold (Memory section).
@@ -48,7 +50,7 @@ v0.6:
 - v0.31.0: profilers also measure memory allocated by each timer and each kind of ticking thing.
 - v0.30.0: garbage collector tuning button (Memory section of the settings).
 - v0.29.0: detailed pawn timers can measure hostiles; GC settings logged at startup.
-- v0.28.0: faster saves: empty Gravship/CE map grids are not written (~1.8 s per save).
+- v0.28.0: faster saves: empty mod map grids are not written (~1.8 s per save).
 - v0.27.1: fix: v0.26/v0.27 broke game startup (outfit patch touched the outfit generator too early).
 - v0.27.0: idle ideologies tick rarely; new thing tick timer (profile_things.csv) and save breakdown (saves.csv).
 - v0.26.0: faster outfit generation for new pawns (raids, visitors, traders); same odds.
@@ -76,7 +78,7 @@ v0.6:
 - v0.12.1: settings page shows every option again (it was wrapping into an off-screen second column); in-game self-test button.
 - v0.12: colony speedups (reservation checks, pawn steps between regions, beauty cache, full storage cells, mood thoughts, map-wide work searches) and UI text measurement cache.
 - v0.11: game speed caps adjustable (speed 3 and dev speed 4) with speed.csv showing whether the cap or tick cost limits you; ice/freezing only visits water and cells near ice; optional slow updates for off-screen visitors and colony animals; wild plants kept in the middle of the map and cleared from the edges inward; timers for systems other performance mods optimize.
-- v0.10.1: plays nicely with other performance mods (respects calls another mod already replaced; leaves gas to Overclock if it's active).
+- v0.10.1: plays nicely with other performance mods (respects calls another mod already replaced; leaves gas to a mod that already replaces it).
 - v0.10: speed-aware path search estimate (fixes 200+ ms searches of slow animals crossing huge maps); exact fast gas grid (~1 ms/tick saved whenever any gas or rot stink exists); optional aggressive world pawn mothballing; world, world pawn and per-frame (lighting) profiles.
 - v0.9: instant removal from the map's spawned-things list (order of that internal list may change); slow path search log (slow_paths.csv) to find stutters.
 - Profiling is now cheap by default (totals only). Detailed timers are an opt-in setting (restart required).

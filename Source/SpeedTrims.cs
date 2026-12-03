@@ -8,7 +8,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.11 game speed (ideas from Overclock's "faster top speeds" and WOWGAG's tick regime).
+/// v0.11 game speed.
 ///
 /// The game never runs faster than its speed setting: speed 3 targets 6x (360 TPS; 12x = 720 when
 /// nothing is happening), dev speed 4 targets 15x (900 TPS). Each frame it runs only as many ticks
@@ -92,7 +92,7 @@ public static class SpeedTrims
         double simMs = simTicks * 1000.0 / Stopwatch.Frequency;
         long f = frames, t = ticksCounted, tf = ticksInFrames;
         simTicks = frames = ticksInFrames = ticksCounted = 0;
-        if (!BigMapPathingMod.Settings.writeStats || wall <= 0) return;
+        if (!BigMapPathingMod.Settings.writeSpeed || wall <= 0) return; // v0.35: own switch
         try
         {
             var tm = Find.TickManager;

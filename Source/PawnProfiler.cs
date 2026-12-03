@@ -60,7 +60,7 @@ public static class PawnProfiler
         foreach (WildlifeLod.Reject r in System.Enum.GetValues(typeof(WildlifeLod.Reject)))
             WildlifeLod.RejectSlots[(int)r] = Profiler.Manual(s, 2, "LOD not applied (wild animal): " + r);
 
-        // v0.11: always-on timers for the systems other performance mods (Overclock, WOWGAG) speed up,
+        // v0.11: always-on timers for colony-scale systems,
         // to see which of those ideas would pay off on this save. Cheap: each is called a few times per tick.
         All(1, "RegionListersUpdater", "DeregisterInRegions", "[idea] RegionListersUpdater.DeregisterInRegions (pawn moves)");
         All(1, "RegionListersUpdater", "RegisterInRegions", "[idea] RegionListersUpdater.RegisterInRegions (pawn moves)");

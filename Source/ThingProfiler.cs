@@ -41,8 +41,9 @@ public static class ThingProfiler
         __state.T = Stopwatch.GetTimestamp();
     }
 
-    public static Exception? CompFin(System.Reflection.MethodBase __originalMethod, CSt __state, Exception? __exception)
+    public static Exception? CompFin(int id, CSt __state, Exception? __exception)
     {
+        var __originalMethod = Stubs.Methods[id];
         if (__state.T == 0) return __exception;
         long dt = Stopwatch.GetTimestamp() - __state.T;
         long da = GC.GetAllocatedBytesForCurrentThread() - __state.A;
@@ -76,7 +77,6 @@ public static class ThingProfiler
         // thing's line). Finds e.g. why 282 doors allocate ~100 bytes each per tick.
         int comps = 0;
         var cpre = new HarmonyMethod(typeof(ThingProfiler), nameof(CompPre)) { priority = Priority.First };
-        var cfin = new HarmonyMethod(typeof(ThingProfiler), nameof(CompFin)) { priority = Priority.Last };
         foreach (var t in GenTypes.AllTypes)
         {
             if (!typeof(ThingComp).IsAssignableFrom(t) || t.IsAbstract || t.IsGenericTypeDefinition) continue;
@@ -84,7 +84,7 @@ public static class ThingProfiler
             {
                 var m = t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly).FirstOrDefault(x => x.Name == name);
                 if (m == null || m.IsAbstract || m.GetMethodBody() == null) continue;
-                try { compKey[m] = t.Name + "." + name + (t.Assembly == typeof(Thing).Assembly ? "" : " [" + t.Assembly.GetName().Name + "]"); h.Patch(m, prefix: cpre, finalizer: cfin); comps++; }
+                try { compKey[m] = t.Name + "." + name + (t.Assembly == typeof(Thing).Assembly ? "" : " [" + t.Assembly.GetName().Name + "]"); h.Patch(m, prefix: cpre, finalizer: new HarmonyMethod(Stubs.Make(AccessTools.Method(typeof(ThingProfiler), nameof(CompFin)), Stubs.IdOf(m))) { priority = Priority.Last }); comps++; }
                 catch (Exception e) { Log.Warning($"[BigMapPathing] thing timer: {t.Name}.{name}: {e.Message}"); }
             }
         }

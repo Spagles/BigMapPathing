@@ -11,8 +11,8 @@ namespace BigMapPathing;
 /// <summary>
 /// v0.24 rare spike timers (profile_spikes.csv). One-off heavy work that runs outside the regular map
 /// and pawn updates: generating pawns and their outfits (raids, visitors), generating quests and the
-/// "does the colony have these items" checks, incidents, map generation and saving. Ideas from
-/// Modular Performance Tweaks and Performance Fish say these cause stutters; these timers (together
+/// "does the colony have these items" checks, incidents, map generation and saving.
+/// These are suspected of causing stutters; these timers (together
 /// with the hitch catcher) tell us whether they do in this game before anything is changed.
 /// </summary>
 public static class SpikeProfiler

@@ -35,7 +35,7 @@ public static class FastGas
     private static int stepAside = -1;
     public static string Owner = "";
 
-    /// <summary>Overclock has the same exact optimization ("gasGridFast"); if it's active, use theirs.</summary>
+    /// <summary>If another mod already replaces the gas grid tick (a skipping prefix), leave it to that mod.</summary>
     private static bool StepAside()
     {
         if (stepAside >= 0) return stepAside == 1;
@@ -45,11 +45,11 @@ public static class FastGas
             var info = Harmony.GetPatchInfo(AccessTools.Method(typeof(GasGrid), nameof(GasGrid.Tick)));
             if (info != null)
                 foreach (var p in info.Prefixes)
-                    if (p.owner != "gabri.bigmappathing" && p.owner.IndexOf("overclock", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (p.owner != "gabri.bigmappathing" && p.PatchMethod.ReturnType == typeof(bool))
                     {
                         stepAside = 1;
                         Owner = p.owner;
-                        Log.Message($"[BigMapPathing] Fast gas grid: {p.owner} already does the same exact optimization, so BigMapPathing's version is standing aside.");
+                        Log.Message($"[BigMapPathing] Fast gas grid: {p.owner} already replaces the gas grid update, so BigMapPathing's version is standing aside.");
                     }
         }
         catch { }

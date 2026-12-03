@@ -110,8 +110,8 @@ public static class Profiler
         {
             roots[m] = new RootInfo { Scope = scope, Label = label, Category = category, InnerFilter = innerFilter };
             h.Patch(m,
-                prefix: new HarmonyMethod(typeof(Profiler), nameof(Root_Prefix)) { priority = Priority.First },
-                finalizer: new HarmonyMethod(typeof(Profiler), nameof(Root_Finalizer)) { priority = Priority.Last });
+                prefix: new HarmonyMethod(Stubs.Make(AccessTools.Method(typeof(Profiler), nameof(Root_Prefix)), Stubs.IdOf(m))) { priority = Priority.First },
+                finalizer: new HarmonyMethod(Stubs.Make(AccessTools.Method(typeof(Profiler), nameof(Root_Finalizer)), Stubs.IdOf(m))) { priority = Priority.Last });
             scope.ok++;
         }
         catch (Exception e)
@@ -134,7 +134,7 @@ public static class Profiler
             {
                 h.Patch(m,
                     prefix: new HarmonyMethod(typeof(Profiler), nameof(Inner_Prefix)) { priority = Priority.First + 1 },
-                    finalizer: new HarmonyMethod(typeof(Profiler), nameof(Inner_Finalizer)) { priority = Priority.Last });
+                    finalizer: new HarmonyMethod(Stubs.Make(AccessTools.Method(typeof(Profiler), nameof(Inner_Finalizer)), Stubs.IdOf(m))) { priority = Priority.Last });
             }
             scope.ok++;
         }
@@ -235,8 +235,9 @@ public static class Profiler
 
     // ---------- Harmony handlers ----------
 
-    public static void Root_Prefix(MethodBase __originalMethod, object? __instance, bool __runOriginal, out St __state)
+    public static void Root_Prefix(int id, object? __instance, bool __runOriginal, out St __state)
     {
+        MethodBase __originalMethod = Stubs.Methods[id]; // v0.35: id from a generated forwarder (no allocation)
         __state = default;
         if (!__runOriginal) return; // skipped by an earlier prefix (e.g. wildlife LOD): not a real tick
         if (!roots.TryGetValue(__originalMethod, out var r)) return;
@@ -261,8 +262,9 @@ public static class Profiler
         __state.T = Stopwatch.GetTimestamp();
     }
 
-    public static Exception? Root_Finalizer(MethodBase __originalMethod, St __state, Exception? __exception)
+    public static Exception? Root_Finalizer(int id, St __state, Exception? __exception)
     {
+        MethodBase __originalMethod = Stubs.Methods[id];
         if (__state.T != 0 && roots.TryGetValue(__originalMethod, out var r))
         {
             var slot = r.Get(activeCategory ?? "");
@@ -291,8 +293,9 @@ public static class Profiler
         else CntIdle++; // v0.34.1: Harmony still passes __originalMethod to the finalizer (~96 B)
     }
 
-    public static Exception? Inner_Finalizer(MethodBase __originalMethod, St __state, Exception? __exception)
+    public static Exception? Inner_Finalizer(int id, St __state, Exception? __exception)
     {
+        MethodBase __originalMethod = Stubs.Methods[id];
         if (__state.T != 0 && activeScope != 0 && inner.TryGetValue((__originalMethod, activeScope), out var slot))
         {
             Record(slot, Stopwatch.GetTimestamp() - __state.T);

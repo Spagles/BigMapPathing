@@ -14,7 +14,7 @@ All versions were tested on a 1000×1000 map in RimWorld 1.7 beta (Waylith) with
 - **v0.12.1** — Settings page shows every option (it was wrapping into an off-screen column); in-game self-test button.
 - **v0.12.0** — Colony speedups (reservation index, region move skip, beauty cell cache, full storage cells, mood lookup set, validity before reachability in map-wide work searches) and UI text measurement cache.
 - **v0.11.0** — Adjustable top speeds + speed.csv; fast ice; slow updates for off-screen visitors and colony animals (opt-in); `[idea]` timers; edge-first plant layout; profiler timers include replacement prefixes.
-- **v0.10.1** — Respects calls another mod already replaced; gas steps aside for Overclock.
+- **v0.10.1** — Respects calls another mod already replaced; gas steps aside for a mod that already replaces it.
 - **v0.10.0** — Speed-aware path search estimate (fixes 200+ ms searches of slow animals crossing the map); exact fast gas grid (~1 ms/tick saved whenever gas exists); aggressive world pawn mothballing (opt-in); world, world pawn and per-frame profiles.
 - **v0.9.0** — Instant (unordered) removal from the spawned-things list; slow path search log.
 - **v0.8.0** — Map trims (wind, ground weather, freezing, fish shadows); deep wildlife LOD; world size sliders (wildlife %, plants % + thinning, corpse cleanup).

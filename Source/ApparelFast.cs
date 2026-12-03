@@ -10,7 +10,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.26 faster outfit picks for newly generated pawns (idea from Modular Performance Tweaks).
+/// v0.26 faster outfit picks for newly generated pawns.
 ///
 /// PawnApparelGenerator.GenerateWorkingPossibleApparelSetFor builds an outfit one item at a time. Each
 /// pick runs usableApparel.Where(CanUseStuff).TryRandomElementByWeight(Commonality): for every apparel x

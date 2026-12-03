@@ -10,7 +10,7 @@ using Verse.AI;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.12 colony-scale optimizations, ideas from Overclock (our own implementations):
+/// v0.12 colony-scale optimizations:
 /// region move skip, per-cell change tracking with beauty and storage-cell caches,
 /// situational mood thought lookup, and validity-before-reachability in map-wide work searches.
 /// </summary>

@@ -12,7 +12,7 @@ Exact optimizations (same results as vanilla) are on by default; options that tr
 | `build.sh` | Build script (Roslyn `csc` against the game's .NET 10 assemblies + Harmony); see below |
 | `Tests/` | Offline equivalence tests (pathfinding, list removal, gas grid, spawned removal) |
 | `Tools/` | Python IL inspection tools (dnfile/dncil) used to read the game DLLs |
-| `Docs/` | Findings, profiling history, roadmap, notes on other performance mods |
+| `Docs/` | Findings, profiling history, roadmap |
 | `CHANGELOG.md` | Every version |
 
 ## Output files

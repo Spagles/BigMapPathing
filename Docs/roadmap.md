@@ -23,7 +23,7 @@ Goal: maximum TPS on huge maps. Simulation detail may be trimmed where it doesn'
 - Exact fast gas grid (v0.10; gas cost ~1 ms/tick whenever any gas existed).
 - Fast ice (v0.11, v0.13: 0.21 → 0.04 ms).
 - Game speed caps + never slow down for events (v0.11, v0.13.1); speed.csv.
-- Colony (v0.12, ideas from Overclock/WOWGAG): reservation index, region move skip, beauty cell cache, full storage cells, mood thought set, validity-before-reachability in global work scans, UI text measurement cache.
+- Colony (v0.12): reservation index, region move skip, beauty cell cache, full storage cells, mood thought set, validity-before-reachability in global work scans, UI text measurement cache.
 - Work search memory (v0.14, trim).
 - Profilers: stats, plants, pawns (incl. colonist deep dive), map, frame, world, world pawns, stats; in-game self-test (v0.12.1; 11/11 pass on 2026-12-01).
 - Lighting (GlowGrid): measured 0.001–0.002 ms/tick in 1.7 → nothing to do.
@@ -31,7 +31,7 @@ Goal: maximum TPS on huge maps. Simulation detail may be trimmed where it doesn'
 ## Remaining (2026-12-01, ~2.1 ms/tick)
 | Idea | Expected |
 |---|---|
-| Bad Hygiene + Rimefeller map components | ~0.17 ms |
+| Other mods' map components | ~0.17 ms |
 | Ground weather 0.15, wild plant spawner 0.1, flecks 0.09, haulables lister 0.09 | ~0.3 ms combined |
 | Long-trip stutters around big obstacles (~1 per 2–3 min, ~180 ms) | landmark (ALT) heuristic |
 | Stress test (raid, many colonists, long session) | correctness |

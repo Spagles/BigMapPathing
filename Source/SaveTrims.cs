@@ -11,9 +11,9 @@ namespace BigMapPathing;
 /// <summary>
 /// v0.28 skip saving empty mod grids. The v0.27 save breakdown showed three mod map components writing a value
 /// for every one of the map's 1,000,000 cells on every save, even when every value is "nothing":
-///  - Vanilla Gravship Expanded, vacuum-barrier roof colors (805 ms): all cells still the default color.
-///  - Combat Extended, muzzle-flash light grid (793 ms): flashes fade to nothing 500 ticks after a shot.
-///  - Combat Extended, danger grid (230 ms): each cell holds the tick its danger runs out.
+///  - a vacuum-barrier roof color grid (805 ms): all cells still the default color.
+///  - a muzzle-flash light grid (793 ms): flashes fade to nothing 500 ticks after a shot.
+///  - a danger grid (230 ms): each cell holds the tick its danger runs out.
 /// When nothing in the grid matters (all default color / no flash in the last 500 ticks / no danger left),
 /// the grid isn't written at all. Each mod already handles a missing grid on load by starting a fresh
 /// default one, which is exactly what was there, so loading gives the same result, with or without this mod.
@@ -40,7 +40,7 @@ public static class SaveTrims
             var m = AccessTools.Method(vge, "ExposeData");
             if (vacGrid?.FieldType == typeof(List<Color>) && vacBase?.FieldType == typeof(Color) && Small(m, 140))
             { h.Patch(m, prefix: new HarmonyMethod(typeof(SaveTrims), nameof(Vac_Prefix))); n++; }
-            else Log.Warning("[BigMapPathing] Skip empty save grids: Gravship vacuum-barrier grid not patched (mod changed)");
+            else Log.Warning("[BigMapPathing] Skip empty save grids: vacuum-barrier grid not patched (mod changed)");
         }
 
         var light = AccessTools.TypeByName("CombatExtended.LightingTracker");
@@ -56,7 +56,7 @@ public static class SaveTrims
                 anyRecentFlash = BuildAnyRecent(rec, created, intensity);
                 h.Patch(m, prefix: new HarmonyMethod(typeof(SaveTrims), nameof(Muzzle_Prefix))); n++;
             }
-            else Log.Warning("[BigMapPathing] Skip empty save grids: CE muzzle-flash grid not patched (mod changed)");
+            else Log.Warning("[BigMapPathing] Skip empty save grids: muzzle-flash grid not patched (mod changed)");
         }
 
         var danger = AccessTools.TypeByName("CombatExtended.DangerTracker");
@@ -66,7 +66,7 @@ public static class SaveTrims
             var m = AccessTools.Method(danger, "ExposeData");
             if (dangerArray?.FieldType == typeof(int[]) && Small(m, 130))
             { h.Patch(m, prefix: new HarmonyMethod(typeof(SaveTrims), nameof(Danger_Prefix))); n++; }
-            else Log.Warning("[BigMapPathing] Skip empty save grids: CE danger grid not patched (mod changed)");
+            else Log.Warning("[BigMapPathing] Skip empty save grids: danger grid not patched (mod changed)");
         }
         if (n > 0) Log.Message($"[BigMapPathing] Skip empty save grids: {n} grids watched");
     }
@@ -79,7 +79,7 @@ public static class SaveTrims
     }
 
     // (object array, int now) => any record with intensity > 0, createdAt >= 0 and now - createdAt <= 500
-    // (CE's MuzzleRecord: intensity fades to zero over 500 ticks).
+    // (MuzzleRecord: intensity fades to zero over 500 ticks).
     private static Func<object, int, bool> BuildAnyRecent(Type rec, FieldInfo created, FieldInfo intensity)
     {
         var obj = Expression.Parameter(typeof(object), "obj");
@@ -152,7 +152,7 @@ public static class SaveTrims
         catch { return true; }
     }
 
-    // Self-test: the flash check on a tiny made-up grid. null detail = CE not installed.
+    // Self-test: the flash check on a tiny made-up grid. null detail = that mod isn't installed.
     public static (bool ok, string? detail) Check()
     {
         var rec = AccessTools.TypeByName("CombatExtended.MuzzleRecord");

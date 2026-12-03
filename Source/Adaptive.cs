@@ -5,7 +5,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.24 TPS-adaptive light updates (idea from CAI 5000's performance tracker).
+/// v0.24 TPS-adaptive light updates.
 /// Once a second it compares the ticks actually run with the speed target. When the game is clearly
 /// behind (under 75% of the target while the simulation is using most of the frame time), the
 /// pressure level goes up one step (max 3); when it has caught up again (95% of target, or the

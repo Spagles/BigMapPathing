@@ -7,7 +7,7 @@ using Verse;
 namespace BigMapPathing;
 
 /// <summary>
-/// v0.27 idle ideologies (idea from Ideo Tick Optimization). Every tick each ideology ticks all its
+/// v0.27 idle ideologies. Every tick each ideology ticks all its
 /// precepts: roles recheck whether they are active, rituals check their obligations. For the dozens of
 /// ideologies that belong only to far-away factions and have nobody on any of our maps that work changes
 /// nothing we can see (measured 0.044 ms per tick for all ideologies).
